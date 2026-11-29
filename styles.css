@@ -78,6 +78,8 @@ body.no-preview #preview { display: none; }
 #side li .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 #side li .n { font-size: 11px; opacity: .6; }
 #side .links li { padding: 6px 8px; font-weight: 600; }
+.projects li.masque img, .projects li.masque .t { opacity: .4; }
+.projects li.masque .t::after { content: " · masqué"; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); flex: none; margin-left: auto; }
 
 /* pages de l'éditeur */

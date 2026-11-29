@@ -23,6 +23,17 @@ const ui = {
 };
 
 const titleOf = (p) => S.docs.site.titles?.[p.slug] ?? p.title;
+// projet masqué : gardé dans l'éditeur, absent du site (site.json → masques, lu par src/lib/projects.ts)
+const isHidden = (slug, docs = S.docs) => (docs.site.masques ?? []).includes(slug);
+function toggleHidden(p) {
+  const slug = p.slug, hide = !isHidden(slug);
+  change(`${titleOf(p)} : ${hide ? "masqué" : "affiché"}`, (d) => {
+    d.site.masques = (d.site.masques ?? []).filter((s) => s !== slug);
+    if (hide) d.site.masques.push(slug);
+    if (!d.site.masques.length) delete d.site.masques;
+  });
+  toast(hide ? "Projet masqué : il disparaîtra du site à la publication" : "Projet de nouveau affiché");
+}
 const project = (slug = ui.route.slug) => S.docs.projects.find((p) => p.slug === slug);
 const rawUrl = (path, ref = S.base.sha) => `${RAW_BASE}/${ref}/${path.split("/").map(encodeURIComponent).join("/")}`;
 const blobUrls = new WeakMap();
@@ -221,7 +232,7 @@ function renderTop() {
 
 function projectDirty(p) {
   const b = S.base.docs.projects.find((x) => x.slug === p.slug);
-  return !b || JSON.stringify(b) !== JSON.stringify(p) || (S.base.docs.site.titles?.[p.slug] !== S.docs.site.titles?.[p.slug]);
+  return !b || JSON.stringify(b) !== JSON.stringify(p) || (S.base.docs.site.titles?.[p.slug] !== S.docs.site.titles?.[p.slug]) || isHidden(p.slug, S.base.docs) !== isHidden(p.slug);
 }
 
 function renderSide() {
@@ -230,7 +241,7 @@ function renderSide() {
   const q = ui.search.toLowerCase();
   const list = h("ol", { class: "projects" },
     S.docs.projects.map((p) =>
-      h("li", { dataset: { key: p.slug }, hidden: !!q && !titleOf(p).toLowerCase().includes(q), class: ui.route.slug === p.slug ? "sel" : "", onclick: () => go(`projet/${p.slug}`) },
+      h("li", { dataset: { key: p.slug }, hidden: !!q && !titleOf(p).toLowerCase().includes(q), class: [ui.route.slug === p.slug && "sel", isHidden(p.slug) && "masque"].filter(Boolean).join(" "), title: isHidden(p.slug) ? "masqué : absent du site" : undefined, onclick: () => go(`projet/${p.slug}`) },
         p.cover ? h("img", { src: urlOf(p.cover.src), alt: "", loading: "lazy" }) : h("span", { class: "noimg" }),
         h("span", { class: "t" }, titleOf(p)),
         projectDirty(p) && h("span", { class: "dot", title: "modifié" }),
@@ -247,7 +258,7 @@ function renderSide() {
     },
   });
   const fresh = [
-    h("div", { class: "side-head" }, h("span", {}, `Projets (${S.docs.projects.length})`), h("button", { class: "small", onclick: newProject }, "+ nouveau")),
+    h("div", { class: "side-head" }, h("span", {}, `Projets (${S.docs.projects.length}${S.docs.site.masques?.length ? `, ${S.docs.site.masques.length} masqué${S.docs.site.masques.length > 1 ? "s" : ""}` : ""})`), h("button", { class: "small", onclick: newProject }, "+ nouveau")),
     search,
     h("p", { class: "hint" }, "Glisser pour changer l'ordre sur le site."),
     list,
@@ -377,8 +388,9 @@ function projectView() {
       }),
       h("span", { class: "sp" }),
       h("a", { class: "button ghost", href: `${SITE}/projets/${slug}/`, target: "_blank", rel: "noreferrer" }, "voir en ligne ↗"),
+      h("button", { class: "ghost", "aria-pressed": String(isHidden(slug)), onclick: () => toggleHidden(p) }, isHidden(slug) ? "afficher sur le site" : "masquer du site"),
       h("button", { class: "danger", onclick: () => removeProject(p) }, "retirer le projet")),
-    h("p", { class: "hint" }, `adresse : /projets/${slug}/`),
+    h("p", { class: "hint" }, isHidden(slug) ? "Projet masqué : il n'apparaît ni dans l'index ni à son adresse, mais reste ici avec ses planches et ses textes." : `adresse : /projets/${slug}/`),
 
     h("div", { class: "grid2" },
       txt("year", "année", { nullable: true }),
@@ -754,6 +766,7 @@ async function removeProject(p) {
     if (d.site.titles) delete d.site.titles[slug];
     if (d.site.covers) delete d.site.covers[slug];
     d.site.videos = (d.site.videos ?? []).filter((s) => s !== slug);
+    if (d.site.masques) { d.site.masques = d.site.masques.filter((s) => s !== slug); if (!d.site.masques.length) delete d.site.masques; }
   });
   go("");
   toast("Projet retiré — Ctrl+Z pour annuler");
