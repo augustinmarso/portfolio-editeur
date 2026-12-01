@@ -2,7 +2,7 @@
 // corbeille, édition par lot, puis publication en un commit sur le dépôt du portfolio.
 import { OWNER, REPO, SITE, THEMES, RAW_BASE, MOCK, PATHS } from "./config.js";
 import * as gh from "./github.js";
-import { load, changedFiles, usedMedia, validate, repoPath, slugify, emptyText, displayOrder, plateNumbers, plateHidden, fileName, LEGENDE_MAX } from "./model.js";
+import { load, changedFiles, usedMedia, validate, repoPath, slugify, emptyText, displayOrder, plateNumbers, plateHidden, plateSize, fileName, LEGENDE_MAX } from "./model.js";
 import { S, change, undo, redo, backTo, reset, refresh, subscribe, loadDraft, clearDraft, setDirtyCheck } from "./store.js";
 import { plate, thumb, poster, sizeOf, mb, filigrane, FILIGRANE } from "./media.js";
 import { $, $$, h, toast, modal, confirmBox, sortable, debounce, keepMedia } from "./dom.js";
@@ -524,6 +524,8 @@ function platesEditor(p) {
           h("b", {}, `${selCount} sélectionnée${selCount > 1 ? "s" : ""}`),
           h("button", { class: "small", onclick: () => setProc(slug, sel(), false) }, "→ produit"),
           ...steps.map((t, k) => h("button", { class: "small", title: `→ processus, étape ${k + 1}`, onclick: () => assignGroup(slug, sel(), { proc: true, step: k + 1, title: t }) }, `${k + 1} · ${t}`)),
+          h("button", { class: "small", onclick: () => setSize(slug, sel(), "grande") }, "grande"),
+          h("button", { class: "small", onclick: () => setSize(slug, sel(), "petite") }, "petite"),
           h("button", { class: "small", onclick: () => setHidden(slug, sel(), !sel().every((s) => plateHidden(p, { src: s }))) }, "masquer / afficher"),
           h("button", { class: "small", onclick: () => toggleInspiration(slug, sel()) }, "« Inspiration : »"),
           h("button", { class: "small", onclick: () => watermark(slug, sel()) }, "filigrane"),
@@ -561,6 +563,8 @@ function plateCard(p, img, { nums, coverName, visible }) {
       h("button", { class: img.proc ? "" : "on", onclick: () => setProc(slug, [img.src], false) }, "produit"),
       h("button", { class: img.proc ? "on" : "", onclick: () => setProc(slug, [img.src], true) }, "processus")),
     img.proc && stepSelect(img.etape, (v) => setStep(slug, [img.src], v)),
+    h("div", { class: "seg size", title: "Taille sur le site : grande = pleine largeur, petite = demi-largeur" },
+      ["grande", "petite"].map((t) => h("button", { class: plateSize(p, img) === t ? "on" : "", onclick: () => setSize(slug, [img.src], t) }, t))),
     h("div", { class: "cap-wrap" },
       h("textarea", {
         class: "cap", rows: 2, placeholder: "légende courte",
@@ -615,6 +619,18 @@ function assignGroup(slug, srcs, g) {
   change(`${titleOf(project(slug))} : ${n > 1 ? `${n} planches` : "planche"} → ${g.proc ? (g.step ? g.title : "à classer") : "produit"}`, (d) =>
     d.projects.find((x) => x.slug === slug).images.forEach((i) => { if (srcs.includes(i.src)) { i.proc = g.proc; if (g.proc) i.etape = g.step; } }));
   ui.previewView = g.proc ? "processus" : "produit";
+}
+
+// Taille sur le site : « grande » (pleine largeur) ou « petite » (demi-largeur), rangée par nom de fichier.
+function setSize(slug, srcs, size) {
+  const files = srcs.map(fileName);
+  const s = srcs.length > 1 ? "s" : "";
+  change(`${titleOf(project(slug))} : ${s ? `${srcs.length} planches` : "planche"} en ${size}`, (d) => {
+    const t = d.projects.find((x) => x.slug === slug).text;
+    const [on, off] = size === "grande" ? ["grandes", "petites"] : ["petites", "grandes"];
+    t[on] = [...new Set([...(t[on] ?? []), ...files])];
+    t[off] = (t[off] ?? []).filter((f) => !files.includes(f));
+  });
 }
 
 // Masquer : la planche reste dans le projet (et le dépôt) mais n'est plus montrée (text.masquees).

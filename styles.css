@@ -246,3 +246,6 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--accent); }
 .batch b { font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: .1em; margin-right: 4px; }
 .batch button.small { font: 400 10px var(--mono); text-transform: uppercase; letter-spacing: .06em; padding: 3px 7px; }
 .batch select { max-width: 190px; font: 400 10px var(--mono); padding: 3px 6px; }
+
+/* taille sur le site : grande / petite */
+.card .seg.size button.on { background: var(--accent); }

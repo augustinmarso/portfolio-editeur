@@ -19,6 +19,16 @@ export function plateNumbers(p) {
   for (const i of displayOrder(p)) if (!plateHidden(p, i)) nums.set(i.src, String(nums.size + 1).padStart(2, "0"));
   return nums;
 }
+// Taille d'affichage sur le site (project-view.tsx) : choisie (text.grandes / text.petites) ou automatique
+// (produit : grande ; processus : la 1re d'une étape au nombre impair de planches en grand, les autres en petit).
+export function plateSize(p, img) {
+  const f = fileName(img.src);
+  if ((p.text.grandes ?? []).includes(f)) return "grande";
+  if ((p.text.petites ?? []).includes(f)) return "petite";
+  if (!img.proc) return "grande";
+  const grp = displayOrder(p).filter((i) => i.proc && (i.etape || 0) === (img.etape || 0) && !plateHidden(p, i));
+  return grp[0] === img && grp.length % 2 === 1 ? "grande" : "petite";
+}
 export const repoPath = (src) => `public${src}`; // "/projects/x/01.webp" → "public/projects/x/01.webp"
 
 export const slugify = (s) =>
@@ -97,6 +107,10 @@ export function serialize(docs, base) {
     const files = new Set(p.images.map((i) => fileName(i.src)));
     const masq = (t.masquees ?? []).filter((f) => files.has(f));
     if (masq.length) t.masquees = masq; else delete t.masquees;
+    for (const k of ["petites", "grandes"]) {
+      const l = (t[k] ?? []).filter((f) => files.has(f));
+      if (l.length) t[k] = l; else delete t[k];
+    }
     const lire = Object.fromEntries(Object.entries(t.lire ?? {}).filter(([f]) => files.has(f)));
     if (Object.keys(lire).length) t.lire = lire; else delete t.lire;
     out[`${PATHS.textsDir}${p.slug}.json`] = json(t);

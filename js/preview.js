@@ -1,7 +1,7 @@
 // Aperçu en direct : la page telle qu'elle sera sur le site (mêmes colonnes, police, onglets),
 // redessinée à chaque modification dans une iframe isolée.
 import { FONT } from "./config.js";
-import { displayOrder, plateNumbers, plateHidden } from "./model.js";
+import { displayOrder, plateNumbers, plateHidden, plateSize } from "./model.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const rich = (s) => esc(s).replace(/\[(\d+)\]/g, "<sup>$1</sup>").replace(/\[\[([^|\]]+)\|[^\]]+\]\]/g, "<u>$1</u>");
@@ -22,7 +22,8 @@ h1 { margin: 0; font-size: 48px; font-weight: 700; line-height: .95; letter-spac
 .tabs a.on { color: #0a0a0a; border-color: #0a0a0a; }
 dl { margin: 32px 0 0; display: grid; gap: 4px; font-weight: 600; } dl div { display: flex; gap: 8px; } dt { color: #737373; } dd { margin: 0; }
 .intro { margin-top: 32px; line-height: 1.6; max-width: 65ch; white-space: pre-line; }
-.plates { display: grid; gap: 48px; }
+.plates { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 48px 16px; }
+.plates > figure, .plates > p { width: 100%; } .plates > figure.petite { width: calc(50% - 8px); }
 figure { margin: 0; } figure img, figure video { display: block; width: 100%; height: auto; background: #f4f4f4; }
 figcaption { margin-top: 12px; font-size: 14px; font-weight: 600; color: #737373; text-transform: lowercase; }
 figcaption .pl { display: inline-block; margin-right: 8px; padding: 0 4px; border: 1px solid currentColor; font: 400 10px/16px ui-monospace, monospace; text-transform: uppercase; letter-spacing: .12em; vertical-align: 1px; }
@@ -72,7 +73,7 @@ export function projectPreview({ project, title, view, urlOf, video, embeds }) {
     <dl>${row("année", esc(t.year))}${row("contexte", esc(t.context?.toLowerCase()))}${row("équipe", esc(t.team?.toLowerCase()))}${row("thèmes", esc((t.themes ?? []).join(", ")))}${row("planches", shown.length)}</dl>
     ${t.intro ? `<p class="intro">${esc(t.intro)}</p>` : ""}${media}
   </div><div class="plates">
-    ${shown.length ? shown.map((i) => `<figure><img src="${esc(urlOf(i.sm ?? i.src))}" width="${i.width}" height="${i.height}" alt=""><figcaption><span class="pl">pl. ${nums.get(i.src)}</span>${esc(i.caption)}${project.text.lire?.[i.src.split("/").pop()] ? ` <u>lire (pdf)</u>` : ""}</figcaption></figure>`).join("") : `<p class="empty">${produit ? "pas encore de planche produit pour ce projet." : "le processus de ce projet n'est pas encore en ligne."}</p>`}
+    ${shown.length ? shown.map((i) => `<figure class="${plateSize(project, i)}"><img src="${esc(urlOf(i.sm ?? i.src))}" width="${i.width}" height="${i.height}" alt=""><figcaption><span class="pl">pl. ${nums.get(i.src)}</span>${esc(i.caption)}${project.text.lire?.[i.src.split("/").pop()] ? ` <u>lire (pdf)</u>` : ""}</figcaption></figure>`).join("") : `<p class="empty">${produit ? "pas encore de planche produit pour ce projet." : "le processus de ce projet n'est pas encore en ligne."}</p>`}
   </div></div>`;
   return doc(body, null);
 }
