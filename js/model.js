@@ -13,11 +13,10 @@ export function displayOrder(p) {
   const proc = p.images.filter((i) => i.proc).sort((a, b) => (a.etape || 99) - (b.etape || 99));
   return [...proc, ...p.images.filter((i) => !i.proc)];
 }
-// Numéros « pl. NN » du site : chaque onglet (produit, processus) compte depuis 01, planches masquées sautées.
+// Numéros « pl. NN » du site : ordre d'affichage, planches masquées sautées.
 export function plateNumbers(p) {
   const nums = new Map();
-  const count = { true: 0, false: 0 };
-  for (const i of displayOrder(p)) if (!plateHidden(p, i)) nums.set(i.src, String(++count[!!i.proc]).padStart(2, "0"));
+  for (const i of displayOrder(p)) if (!plateHidden(p, i)) nums.set(i.src, String(nums.size + 1).padStart(2, "0"));
   return nums;
 }
 export const repoPath = (src) => `public${src}`; // "/projects/x/01.webp" → "public/projects/x/01.webp"
