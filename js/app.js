@@ -482,16 +482,20 @@ function platesEditor(p) {
   const nums = plateNumbers(p);
   const steps = stepTitles();
   const groupOf = (i) => (i.proc ? `e${i.etape || 0}` : "produit");
-  const groupTitle = (i) => (!i.proc ? "produit" : i.etape ? `${String(i.etape).padStart(2, "0")} · ${steps[i.etape - 1] ?? "étape"}` : "processus · à classer");
+  const groups = [
+    ...steps.map((t, k) => ({ key: `e${k + 1}`, title: `${String(k + 1).padStart(2, "0")} · ${t}`, proc: true, step: k + 1 })),
+    { key: "e0", title: "processus · à classer", proc: true, step: 0, onlyIfFull: true },
+    { key: "produit", title: "produit", proc: false, step: 0 },
+  ].filter((g) => ui.filter === "toutes" || g.proc === (ui.filter === "processus"));
 
   const items = [];
-  visible.forEach((img, k) => {
-    if (k === 0 || groupOf(visible[k - 1]) !== groupOf(img)) {
-      const count = visible.filter((i) => groupOf(i) === groupOf(img)).length;
-      items.push(h("div", { class: "group-head" }, h("span", {}, groupTitle(img)), h("span", { class: "rule" }), h("span", {}, `${count} pl.`)));
-    }
-    items.push(plateCard(p, img, { nums, coverName, visible }));
-  });
+  for (const g of groups) {
+    const inside = visible.filter((i) => groupOf(i) === g.key);
+    if (g.onlyIfFull && !inside.length) continue;
+    items.push(groupHead(p, g, inside));
+    items.push(...inside.map((img) => plateCard(p, img, { nums, coverName, visible })));
+    if (!inside.length) items.push(groupDrop(slug, g, h("div", { class: "group-empty" }, "aucune planche : « + images » ou glisser des planches ici")));
+  }
   const grid = h("div", { class: "grid", id: "plates" }, items, dropZone(slug));
 
   sortable(grid, ".card", (keys) => change(`${titleOf(p)} : ordre des planches`, (d) => {
@@ -514,13 +518,12 @@ function platesEditor(p) {
           h("button", { class: ui.filter === f ? "on" : "", onclick: () => { ui.filter = f; ui.sel.clear(); if (f !== "toutes") ui.previewView = f; render(); } }, `${f} ${c}`))),
       h("span", { class: "sp" }),
       completeness(all),
-      h("span", { class: "hint" }, "clic : sélectionner · glisser : réordonner · 1 / 2 : produit / processus · M : masquer")),
+      h("span", { class: "hint" }, "case : cocher plusieurs · glisser sur une étape : ranger · glisser sur une planche : réordonner · M : masquer")),
     selCount
       ? h("div", { class: "batch" },
           h("b", {}, `${selCount} sélectionnée${selCount > 1 ? "s" : ""}`),
           h("button", { class: "small", onclick: () => setProc(slug, sel(), false) }, "→ produit"),
-          h("button", { class: "small", onclick: () => setProc(slug, sel(), true) }, "→ processus"),
-          stepSelect(-1, (v) => { setProc(slug, sel(), true); setStep(slug, sel(), v); }, "→ étape…"),
+          ...steps.map((t, k) => h("button", { class: "small", title: `→ processus, étape ${k + 1}`, onclick: () => assignGroup(slug, sel(), { proc: true, step: k + 1, title: t }) }, `${k + 1} · ${t}`)),
           h("button", { class: "small", onclick: () => setHidden(slug, sel(), !sel().every((s) => plateHidden(p, { src: s }))) }, "masquer / afficher"),
           h("button", { class: "small", onclick: () => toggleInspiration(slug, sel()) }, "« Inspiration : »"),
           h("button", { class: "small", onclick: () => watermark(slug, sel()) }, "filigrane"),
@@ -548,6 +551,8 @@ function plateCard(p, img, { nums, coverName, visible }) {
   const pdfInput = h("input", { type: "file", accept: "application/pdf", hidden: true, onchange: (e) => { if (e.target.files[0]) setLire(slug, img, e.target.files[0]); e.target.value = ""; } });
   return h("div", { class: `card ${img.proc ? "proc" : ""} ${ui.sel.has(img.src) ? "selected" : ""} ${hidden ? "hidden" : ""}`, dataset: { key: img.src } },
     h("span", { class: "num" }, hidden ? "masquée" : `pl. ${nums.get(img.src)}`),
+    h("input", { type: "checkbox", class: "tick", title: "Cocher (plusieurs planches à la fois)", checked: ui.sel.has(img.src),
+      onclick: (e) => { e.stopPropagation(); e.target.checked ? ui.sel.add(img.src) : ui.sel.delete(img.src); ui.anchor = img.src; render(); } }),
     coverName === name && h("span", { class: "cov" }, "vignette"),
     lire && h("a", { class: "pdf", href: urlOf(lire), target: "_blank", rel: "noreferrer", title: "PDF ouvert au clic sur le site" }, "lire (pdf)"),
     h("button", { class: "pick", title: "Sélectionner (Ctrl/Maj + clic pour plusieurs)", onclick: (e) => pickCard(e, img.src, visible) },
@@ -574,6 +579,42 @@ function plateCard(p, img, { nums, coverName, visible }) {
       h("button", { class: "ghost small", onclick: () => coverFromPlate(slug, img) }, "vignette"),
       h("a", { class: "ghost small", href: urlOf(img.src), target: "_blank", rel: "noreferrer" }, "ouvrir"),
       h("button", { class: "ghost small danger-text", onclick: () => removePlates(slug, [img.src]) }, "retirer")));
+}
+
+// En-tête de rubrique : titre, nombre, « tout cocher », ajout d'images directement dans cette étape.
+function groupHead(p, g, inside) {
+  const slug = p.slug;
+  const keys = inside.map((i) => i.src);
+  const allOn = keys.length && keys.every((k) => ui.sel.has(k));
+  const input = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true, onchange: (e) => { addPlates(slug, [...e.target.files], g); e.target.value = ""; } });
+  return groupDrop(slug, g, h("div", { class: "group-head" },
+    h("span", {}, g.title), h("span", { class: "rule" }), h("span", {}, `${inside.length} pl.`),
+    keys.length ? h("button", { class: "ghost small", onclick: () => { keys.forEach((k) => (allOn ? ui.sel.delete(k) : ui.sel.add(k))); render(); } }, allOn ? "tout décocher" : "tout cocher") : null,
+    input, h("button", { class: "ghost small", title: "Choisir plusieurs images, rangées directement ici", onclick: () => input.click() }, "+ images")));
+}
+
+// Dépôt sur une rubrique : des fichiers (ajoutés dans cette étape) ou des planches glissées (la sélection entière
+// si la planche glissée est cochée).
+function groupDrop(slug, g, el) {
+  el.addEventListener("dragover", (e) => { e.preventDefault(); el.classList.add("over"); });
+  el.addEventListener("dragleave", () => el.classList.remove("over"));
+  el.addEventListener("drop", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    el.classList.remove("over");
+    if (e.dataTransfer.files.length) return addPlates(slug, [...e.dataTransfer.files].filter((f) => f.type.startsWith("image/")), g);
+    const key = e.dataTransfer.getData("text/plain");
+    if (key) assignGroup(slug, ui.sel.has(key) ? [...ui.sel] : [key], g);
+  });
+  return el;
+}
+
+function assignGroup(slug, srcs, g) {
+  if (!srcs.length) return;
+  const n = srcs.length;
+  change(`${titleOf(project(slug))} : ${n > 1 ? `${n} planches` : "planche"} → ${g.proc ? (g.step ? g.title : "à classer") : "produit"}`, (d) =>
+    d.projects.find((x) => x.slug === slug).images.forEach((i) => { if (srcs.includes(i.src)) { i.proc = g.proc; if (g.proc) i.etape = g.step; } }));
+  ui.previewView = g.proc ? "processus" : "produit";
 }
 
 // Masquer : la planche reste dans le projet (et le dépôt) mais n'est plus montrée (text.masquees).
@@ -766,7 +807,7 @@ function nextNumber(slug) {
 }
 const stamp = () => Date.now().toString(36);
 
-async function addPlates(slug, files) {
+async function addPlates(slug, files, g = null) {
   if (!files.length) return;
   const p = project(slug);
   const added = [];
@@ -780,7 +821,7 @@ async function addPlates(slug, files) {
       let smSrc;
       if (sm) { const smPath = `public/projects/${slug}/${name}-sm.${sm.ext}`; S.uploads.set(smPath, sm.blob); smSrc = smPath.slice(6); }
       if (full.blob.size > 20 * 1048576) toast(`${f.name} pèse ${mb(full.blob.size)} : lourd pour le site.`, "error");
-      added.push({ src: fullPath.slice(6), ...(smSrc && { sm: smSrc }), width: full.width, height: full.height, caption: "", proc: ui.filter === "processus" });
+      added.push({ src: fullPath.slice(6), ...(smSrc && { sm: smSrc }), width: full.width, height: full.height, caption: "", proc: g ? g.proc : ui.filter === "processus", etape: g?.proc ? g.step : 0 });
     } catch (e) {
       toast(`${f.name} : ${e.message}`, "error");
     }
