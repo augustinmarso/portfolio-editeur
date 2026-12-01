@@ -4,6 +4,21 @@ import { PATHS } from "./config.js";
 import { readText, treeOf } from "./github.js";
 
 export const emptyText = () => ({ year: null, context: null, themes: [], intro: "", captions: [], processus: [] });
+export const fileName = (src) => src.split("/").pop();
+export const plateHidden = (p, img) => (p.text.masquees ?? []).includes(fileName(img.src));
+export const LEGENDE_MAX = 90; // au-delà, la légende passe sur plusieurs lignes sur le site
+// Ordre d'affichage du site (project-view.tsx) : processus rangé par étape (sans étape à la fin), puis produit.
+// Le tri est stable : à l'intérieur d'une étape, l'ordre reste celui du projet.
+export function displayOrder(p) {
+  const proc = p.images.filter((i) => i.proc).sort((a, b) => (a.etape || 99) - (b.etape || 99));
+  return [...proc, ...p.images.filter((i) => !i.proc)];
+}
+// Numéros « pl. NN » du site : ordre d'affichage, planches masquées sautées.
+export function plateNumbers(p) {
+  const nums = new Map();
+  for (const i of displayOrder(p)) if (!plateHidden(p, i)) nums.set(i.src, String(nums.size + 1).padStart(2, "0"));
+  return nums;
+}
 export const repoPath = (src) => `public${src}`; // "/projects/x/01.webp" → "public/projects/x/01.webp"
 
 export const slugify = (s) =>
@@ -78,6 +93,12 @@ export function serialize(docs, base) {
     const etapes = Object.fromEntries(p.images.filter((i) => i.proc && i.etape).map((i) => [i.src.split("/").pop(), i.etape]));
     if (Object.keys(etapes).length) t.etapes = etapes;
     else delete t.etapes;
+    // masquées et PDF à lire sont rangés par nom de fichier : on oublie ceux des planches retirées
+    const files = new Set(p.images.map((i) => fileName(i.src)));
+    const masq = (t.masquees ?? []).filter((f) => files.has(f));
+    if (masq.length) t.masquees = masq; else delete t.masquees;
+    const lire = Object.fromEntries(Object.entries(t.lire ?? {}).filter(([f]) => files.has(f)));
+    if (Object.keys(lire).length) t.lire = lire; else delete t.lire;
     out[`${PATHS.textsDir}${p.slug}.json`] = json(t);
   }
   // textes des projets retirés depuis le chargement
@@ -124,6 +145,7 @@ export function usedMedia(docs) {
     for (const i of p.images) { used.add(repoPath(i.src)); if (i.sm) used.add(repoPath(i.sm)); }
     if (p.cover) used.add(repoPath(p.cover.src));
     if (p.hover) used.add(repoPath(p.hover.src));
+    for (const v of Object.values(p.text.lire ?? {})) used.add(repoPath(v));
   }
   for (const s of docs.site.videos ?? []) { used.add(`public/videos/${s}.mp4`); used.add(`public/videos/${s}.jpg`); }
   return used;
@@ -143,7 +165,7 @@ export function validate(docs) {
     if (!p.cover) errors.push(`« ${name} » n'a pas de vignette pour l'index (choisir une couverture).`);
     if (p.images.length && p.images.every((i) => i.proc)) warnings.push(`« ${name} » : toutes les planches sont en processus, l'onglet produit sera vide.`);
     if (!p.text.intro?.trim()) warnings.push(`« ${name} » n'a pas de texte de présentation.`);
-    p.images.forEach((i, n) => { if (!i.caption?.trim()) warnings.push(`« ${name} », planche ${n + 1} : pas de légende.`); });
+    p.images.forEach((i, n) => { if (!i.caption?.trim()) warnings.push(`« ${name} », planche ${n + 1} : pas de légende.`); else if (i.caption.length > LEGENDE_MAX) warnings.push(`« ${name} », planche ${n + 1} : légende longue (${i.caption.length} signes, viser ${LEGENDE_MAX} au plus).`); });
   }
   for (const [s, list] of Object.entries(docs.embeds)) for (const e of list) if (!/^[\w-]{11}$/.test(e.youtube)) errors.push(`Vidéo YouTube invalide sur « ${s} » : ${e.youtube || "(vide)"}.`);
   const c = docs.pages.contact;

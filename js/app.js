@@ -2,9 +2,9 @@
 // corbeille, édition par lot, puis publication en un commit sur le dépôt du portfolio.
 import { OWNER, REPO, SITE, THEMES, RAW_BASE, MOCK, PATHS } from "./config.js";
 import * as gh from "./github.js";
-import { load, changedFiles, usedMedia, validate, repoPath, slugify, emptyText } from "./model.js";
+import { load, changedFiles, usedMedia, validate, repoPath, slugify, emptyText, displayOrder, plateNumbers, plateHidden, fileName, LEGENDE_MAX } from "./model.js";
 import { S, change, undo, redo, backTo, reset, refresh, subscribe, loadDraft, clearDraft, setDirtyCheck } from "./store.js";
-import { plate, thumb, poster, sizeOf, mb } from "./media.js";
+import { plate, thumb, poster, sizeOf, mb, filigrane, FILIGRANE } from "./media.js";
 import { $, $$, h, toast, modal, confirmBox, sortable, debounce, keepMedia } from "./dom.js";
 import { SCHEMAS, form, setPlateResolver } from "./forms.js";
 import { projectPreview, pagePreview } from "./preview.js";
@@ -470,39 +470,29 @@ function embedsEditor(p, embeds) {
 }
 
 // ---------- planches ----------
+// Rangées comme sur le site : processus par étape (s'étonner → transmettre), puis produit,
+// avec le même numéro « pl. NN » (les planches masquées n'en ont pas).
 function platesEditor(p) {
   const slug = p.slug;
   const all = p.images;
-  const visible = all.filter((i) => ui.filter === "toutes" || i.proc === (ui.filter === "processus"));
+  const visible = displayOrder(p).filter((i) => ui.filter === "toutes" || i.proc === (ui.filter === "processus"));
   for (const s of [...ui.sel]) if (!all.some((i) => i.src === s)) ui.sel.delete(s);
   const nProc = all.filter((i) => i.proc).length;
   const coverName = S.docs.site.covers?.[slug];
+  const nums = plateNumbers(p);
+  const steps = stepTitles();
+  const groupOf = (i) => (i.proc ? `e${i.etape || 0}` : "produit");
+  const groupTitle = (i) => (!i.proc ? "produit" : i.etape ? `${String(i.etape).padStart(2, "0")} · ${steps[i.etape - 1] ?? "étape"}` : "processus · à classer");
 
-  const grid = h("div", { class: "grid", id: "plates" },
-    visible.map((img) => {
-      const n = all.indexOf(img);
-      const name = img.src.split("/").pop().replace(/\.[^.]+$/, "");
-      const selected = ui.sel.has(img.src);
-      const card = h("div", { class: `card ${img.proc ? "proc" : ""} ${selected ? "selected" : ""}`, dataset: { key: img.src } },
-        h("span", { class: "num" }, n + 1),
-        coverName === name && h("span", { class: "cov" }, "vignette"),
-        h("button", { class: "pick", title: "Sélectionner (Ctrl/Maj + clic pour plusieurs)", onclick: (e) => pickCard(e, img.src, visible) },
-          h("img", { src: urlOf(img.sm ?? img.src), alt: "", loading: "lazy" })),
-        h("div", { class: "seg" },
-          h("button", { class: img.proc ? "" : "on", onclick: () => setProc(slug, [img.src], false) }, "produit"),
-          h("button", { class: img.proc ? "on" : "", onclick: () => setProc(slug, [img.src], true) }, "processus")),
-        img.proc && stepSelect(img.etape, (v) => setStep(slug, [img.src], v)),
-        h("textarea", {
-          class: "cap", rows: 2, placeholder: "légende",
-          oninput: (e) => change(`${titleOf(p)} : légende ${n + 1}`, (d) => { d.projects.find((x) => x.slug === slug).images.find((i) => i.src === img.src).caption = e.target.value; }, { coalesce: `${slug}.cap.${img.src}`, soft: true }),
-        }, img.caption),
-        h("div", { class: "acts" },
-          h("button", { class: "ghost small", onclick: () => coverFromPlate(slug, img) }, "vignette"),
-          h("a", { class: "ghost small", href: urlOf(img.src), target: "_blank", rel: "noreferrer" }, "ouvrir"),
-          h("button", { class: "ghost small danger-text", onclick: () => removePlates(slug, [img.src]) }, "retirer")));
-      return card;
-    }),
-    dropZone(slug));
+  const items = [];
+  visible.forEach((img, k) => {
+    if (k === 0 || groupOf(visible[k - 1]) !== groupOf(img)) {
+      const count = visible.filter((i) => groupOf(i) === groupOf(img)).length;
+      items.push(h("div", { class: "group-head" }, h("span", {}, groupTitle(img)), h("span", { class: "rule" }), h("span", {}, `${count} pl.`)));
+    }
+    items.push(plateCard(p, img, { nums, coverName, visible }));
+  });
+  const grid = h("div", { class: "grid", id: "plates" }, items, dropZone(slug));
 
   sortable(grid, ".card", (keys) => change(`${titleOf(p)} : ordre des planches`, (d) => {
     const pr = d.projects.find((x) => x.slug === slug);
@@ -514,6 +504,7 @@ function platesEditor(p) {
   }));
 
   const selCount = ui.sel.size;
+  const sel = () => [...ui.sel];
   const others = S.docs.projects.filter((x) => x.slug !== slug);
   return h("div", {},
     h("div", { class: "row plates-head" },
@@ -523,23 +514,143 @@ function platesEditor(p) {
           h("button", { class: ui.filter === f ? "on" : "", onclick: () => { ui.filter = f; ui.sel.clear(); if (f !== "toutes") ui.previewView = f; render(); } }, `${f} ${c}`))),
       h("span", { class: "sp" }),
       completeness(all),
-      h("span", { class: "hint" }, "clic : sélectionner · glisser : réordonner · touches 1 / 2 : produit / processus")),
+      h("span", { class: "hint" }, "clic : sélectionner · glisser : réordonner · 1 / 2 : produit / processus · M : masquer")),
     selCount
       ? h("div", { class: "batch" },
           h("b", {}, `${selCount} sélectionnée${selCount > 1 ? "s" : ""}`),
-          h("button", { class: "small", onclick: () => setProc(slug, [...ui.sel], false) }, "→ produit"),
-          h("button", { class: "small", onclick: () => setProc(slug, [...ui.sel], true) }, "→ processus"),
-          stepSelect(-1, (v) => { setProc(slug, [...ui.sel], true); setStep(slug, [...ui.sel], v); }, "→ étape…"),
+          h("button", { class: "small", onclick: () => setProc(slug, sel(), false) }, "→ produit"),
+          h("button", { class: "small", onclick: () => setProc(slug, sel(), true) }, "→ processus"),
+          stepSelect(-1, (v) => { setProc(slug, sel(), true); setStep(slug, sel(), v); }, "→ étape…"),
+          h("button", { class: "small", onclick: () => setHidden(slug, sel(), !sel().every((s) => plateHidden(p, { src: s }))) }, "masquer / afficher"),
+          h("button", { class: "small", onclick: () => toggleInspiration(slug, sel()) }, "« Inspiration : »"),
+          h("button", { class: "small", onclick: () => watermark(slug, sel()) }, "filigrane"),
           h("button", { class: "small", onclick: () => moveSel(slug, "start") }, "⇤ au début"),
           h("button", { class: "small", onclick: () => moveSel(slug, "end") }, "à la fin ⇥"),
           h("select", { onchange: (e) => { if (e.target.value) moveToProject(slug, e.target.value); } },
             h("option", { value: "" }, "déplacer vers le projet…"), others.map((o) => h("option", { value: o.slug }, titleOf(o)))),
           h("button", { class: "small", onclick: () => { const t = prompt("Légende pour toutes les planches sélectionnées :"); if (t != null) change(`${titleOf(p)} : légendes`, (d) => d.projects.find((x) => x.slug === slug).images.forEach((i) => ui.sel.has(i.src) && (i.caption = t))); } }, "légende commune"),
-          h("button", { class: "small danger", onclick: () => removePlates(slug, [...ui.sel]) }, "retirer"),
+          h("button", { class: "small danger", onclick: () => removePlates(slug, sel()) }, "retirer"),
           h("span", { class: "sp" }),
           h("button", { class: "ghost small", onclick: () => { ui.sel.clear(); render(); } }, "tout désélectionner (Échap)"))
       : null,
     grid);
+}
+
+function plateCard(p, img, { nums, coverName, visible }) {
+  const slug = p.slug;
+  const file = fileName(img.src);
+  const name = file.replace(/\.[^.]+$/, "");
+  const hidden = plateHidden(p, img);
+  const lire = p.text.lire?.[file];
+  const count = h("span", { class: "count" });
+  const showCount = (s) => { count.textContent = `${s.length}/${LEGENDE_MAX}`; count.classList.toggle("long", s.length > LEGENDE_MAX); };
+  showCount(img.caption ?? "");
+  const pdfInput = h("input", { type: "file", accept: "application/pdf", hidden: true, onchange: (e) => { if (e.target.files[0]) setLire(slug, img, e.target.files[0]); e.target.value = ""; } });
+  return h("div", { class: `card ${img.proc ? "proc" : ""} ${ui.sel.has(img.src) ? "selected" : ""} ${hidden ? "hidden" : ""}`, dataset: { key: img.src } },
+    h("span", { class: "num" }, hidden ? "masquée" : `pl. ${nums.get(img.src)}`),
+    coverName === name && h("span", { class: "cov" }, "vignette"),
+    lire && h("a", { class: "pdf", href: urlOf(lire), target: "_blank", rel: "noreferrer", title: "PDF ouvert au clic sur le site" }, "lire (pdf)"),
+    h("button", { class: "pick", title: "Sélectionner (Ctrl/Maj + clic pour plusieurs)", onclick: (e) => pickCard(e, img.src, visible) },
+      h("img", { src: urlOf(img.sm ?? img.src), alt: "", loading: "lazy" })),
+    h("div", { class: "seg" },
+      h("button", { class: img.proc ? "" : "on", onclick: () => setProc(slug, [img.src], false) }, "produit"),
+      h("button", { class: img.proc ? "on" : "", onclick: () => setProc(slug, [img.src], true) }, "processus")),
+    img.proc && stepSelect(img.etape, (v) => setStep(slug, [img.src], v)),
+    h("div", { class: "cap-wrap" },
+      h("textarea", {
+        class: "cap", rows: 2, placeholder: "légende courte",
+        oninput: (e) => { showCount(e.target.value); change(`${titleOf(p)} : légende`, (d) => { d.projects.find((x) => x.slug === slug).images.find((i) => i.src === img.src).caption = e.target.value; }, { coalesce: `${slug}.cap.${img.src}`, soft: true }); },
+      }, img.caption),
+      count),
+    h("div", { class: "acts" },
+      h("button", { class: "ghost small", title: "Ajouter ou retirer « Inspiration : » devant la légende", onclick: () => toggleInspiration(slug, [img.src]) }, "inspiration"),
+      h("button", { class: "ghost small", title: "Ne plus montrer cette planche sur le site (le fichier reste)", onclick: () => setHidden(slug, [img.src], !hidden) }, hidden ? "afficher" : "masquer"),
+      h("button", { class: "ghost small", title: "Copie avec le filigrane « reproduction interdite »", onclick: () => watermark(slug, [img.src]) }, "filigrane")),
+    h("div", { class: "acts" },
+      pdfInput,
+      lire
+        ? h("button", { class: "ghost small", title: "Retirer le PDF lié", onclick: () => setLire(slug, img, null) }, "pdf ✕")
+        : h("button", { class: "ghost small", title: "Un clic sur la planche ouvrira ce PDF", onclick: () => pdfInput.click() }, "+ pdf"),
+      h("button", { class: "ghost small", onclick: () => coverFromPlate(slug, img) }, "vignette"),
+      h("a", { class: "ghost small", href: urlOf(img.src), target: "_blank", rel: "noreferrer" }, "ouvrir"),
+      h("button", { class: "ghost small danger-text", onclick: () => removePlates(slug, [img.src]) }, "retirer")));
+}
+
+// Masquer : la planche reste dans le projet (et le dépôt) mais n'est plus montrée (text.masquees).
+function setHidden(slug, srcs, hide) {
+  const files = srcs.map(fileName);
+  const s = srcs.length > 1 ? "s" : "";
+  change(`${titleOf(project(slug))} : ${s ? `${srcs.length} planches` : "planche"} ${hide ? "masquée" : "affichée"}${s}`, (d) => {
+    const t = d.projects.find((x) => x.slug === slug).text;
+    const set = new Set(t.masquees ?? []);
+    files.forEach((f) => (hide ? set.add(f) : set.delete(f)));
+    t.masquees = [...set];
+  });
+}
+
+const INSPI = "Inspiration : ";
+function toggleInspiration(slug, srcs) {
+  const imgs = project(slug).images.filter((i) => srcs.includes(i.src));
+  const add = !imgs.every((i) => i.caption?.startsWith(INSPI));
+  change(`${titleOf(project(slug))} : « Inspiration »`, (d) => d.projects.find((x) => x.slug === slug).images.forEach((i) => {
+    if (!srcs.includes(i.src)) return;
+    const bare = (i.caption ?? "").replace(/^Inspiration\s*:\s*/, "");
+    i.caption = add ? INSPI + bare : bare;
+  }));
+}
+
+// Remplace chaque planche par une copie filigranée (nouveau fichier numéroté ; l'ancien reste dans le dépôt).
+async function watermark(slug, srcs) {
+  const p = project(slug);
+  if (srcs.length > 1 && !(await confirmBox(`Filigraner ${srcs.length} planches ?`, `« ${FILIGRANE} » en travers de chaque image.`, "Filigraner"))) return;
+  const done = [];
+  for (const [k, src] of srcs.entries()) {
+    toast(`Filigrane ${k + 1}/${srcs.length}…`);
+    try {
+      const { full, sm } = await plate(await filigrane(await blobOf(src)));
+      const name = String(nextNumber(slug)).padStart(2, "0");
+      const fullPath = `public/projects/${slug}/${name}.${full.ext}`;
+      S.uploads.set(fullPath, full.blob);
+      let smSrc;
+      if (sm) { const smPath = `public/projects/${slug}/${name}-sm.${sm.ext}`; S.uploads.set(smPath, sm.blob); smSrc = smPath.slice(6); }
+      done.push([src, { src: fullPath.slice(6), sm: smSrc, width: full.width, height: full.height }]);
+    } catch (e) {
+      toast(`${fileName(src)} : ${e.message}`, "error");
+    }
+  }
+  if (!done.length) return;
+  for (const [old, nu] of done) if (ui.sel.delete(old)) ui.sel.add(nu.src);
+  change(`${titleOf(p)} : filigrane sur ${done.length} planche${done.length > 1 ? "s" : ""}`, (d) => {
+    const pr = d.projects.find((x) => x.slug === slug);
+    for (const [old, nu] of done) {
+      const i = pr.images.find((x) => x.src === old);
+      Object.assign(i, nu);
+      if (!nu.sm) delete i.sm;
+      // ce qui est rangé par nom de fichier suit la planche
+      const [a, b] = [fileName(old), fileName(nu.src)];
+      if (pr.text.masquees) pr.text.masquees = pr.text.masquees.map((f) => (f === a ? b : f));
+      if (pr.text.lire?.[a]) { pr.text.lire = { ...pr.text.lire, [b]: pr.text.lire[a] }; delete pr.text.lire[a]; }
+      if (d.site.covers?.[slug] === a.replace(/\.[^.]+$/, "")) d.site.covers = { ...d.site.covers, [slug]: b.replace(/\.[^.]+$/, "") };
+    }
+  });
+  toast("Filigrane ajouté — Ctrl+Z pour annuler");
+}
+
+// PDF lisible au clic sur la planche (text.lire, comme le dépliant du Kit Fables).
+function setLire(slug, img, file) {
+  const key = fileName(img.src);
+  let path;
+  if (file) {
+    const base = file.name.replace(/\.pdf$/i, "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "document";
+    path = `public/projects/${slug}/${base}.pdf`;
+    S.uploads.set(path, file);
+  }
+  change(`${titleOf(project(slug))} : ${file ? "PDF à lire ajouté" : "PDF à lire retiré"}`, (d) => {
+    const t = d.projects.find((x) => x.slug === slug).text;
+    t.lire = { ...t.lire };
+    if (file) t.lire[key] = path.slice(6);
+    else delete t.lire[key];
+  });
 }
 
 function pickCard(e, src, visible) {
@@ -1009,6 +1120,7 @@ document.addEventListener("keydown", (e) => {
   const sel = [...ui.sel];
   if (e.key === "1") setProc(slug, sel, false);
   else if (e.key === "2") setProc(slug, sel, true);
+  else if (e.key === "m" || e.key === "M") setHidden(slug, sel, !sel.every((s) => plateHidden(project(slug), { src: s })));
   else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); removePlates(slug, sel); }
   else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); nudgeSel(slug, -1); }
   else if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); nudgeSel(slug, 1); }
@@ -1025,7 +1137,7 @@ function shortcuts() {
   const rows = [
     ["Ctrl + Z", "annuler"], ["Ctrl + Maj + Z / Ctrl + Y", "rétablir"], ["Ctrl + S", "publier"], ["Ctrl + P", "afficher / masquer l'aperçu"],
     ["clic, Ctrl + clic, Maj + clic", "sélectionner une, plusieurs, une suite de planches"], ["Ctrl + A", "sélectionner toutes les planches affichées"],
-    ["1 / 2", "sélection → produit / processus"], ["← →", "déplacer la sélection"], ["Début / Fin", "sélection au début / à la fin"],
+    ["1 / 2", "sélection → produit / processus"], ["M", "masquer / afficher la sélection"], ["← →", "déplacer la sélection"], ["Début / Fin", "sélection au début / à la fin"],
     ["Suppr", "retirer la sélection (corbeille)"], ["Échap", "désélectionner"],
   ];
   modal((close) => h("div", {}, h("h2", {}, "Raccourcis"), h("table", { class: "keys" }, rows.map(([k, v]) => h("tr", {}, h("td", {}, h("kbd", {}, k)), h("td", {}, v)))), h("div", { class: "row end" }, h("button", { class: "primary", onclick: () => close() }, "Fermer"))));

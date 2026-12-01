@@ -82,3 +82,31 @@ export function poster(file) {
 }
 
 export const mb = (n) => (n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} Ko` : `${(n / 1048576).toFixed(n > 1048576 * 10 ? 0 : 1)} Mo`);
+
+// Filigrane « reproduction interdite » : mêmes réglages que scripts/filigrane.py (Kit Fables, Éphéméride) :
+// texte gris translucide répété en quinconce, incliné de 28°, taille = plus grand côté / 30.
+export const FILIGRANE = "© Augustin Marsollier · reproduction interdite";
+export async function filigrane(blob) {
+  const bmp = await bitmapOf(blob);
+  const { width: W, height: H } = bmp;
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext("2d");
+  ctx.drawImage(bmp, 0, 0);
+  bmp.close();
+  const size = Math.max(W, H) / 30;
+  const font = `700 ${size}px Scoutie, system-ui, sans-serif`;
+  await document.fonts.load(font).catch(() => {});
+  ctx.font = font;
+  ctx.fillStyle = "rgba(90, 90, 90, 0.37)"; // (90, 90, 90, 95/255)
+  ctx.textBaseline = "top";
+  const pasX = ctx.measureText(FILIGRANE + "      ").width;
+  const pasY = size * 4.5;
+  const R = Math.hypot(W, H); // calque assez grand pour couvrir l'image une fois tourné
+  ctx.translate(W / 2, H / 2);
+  ctx.rotate((-28 * Math.PI) / 180); // PIL tourne dans le sens inverse des aiguilles
+  for (let row = 0, y = -R; y < R; row++, y += pasY)
+    for (let x = -R - (row % 2 ? pasX / 2 : 0); x < R; x += pasX) ctx.fillText(FILIGRANE, x, y);
+  return new Promise((ok) => c.toBlob(ok, "image/png"));
+}

@@ -2,7 +2,7 @@
 
 :root {
   --fg: #111; --muted: #8a8a8a; --line: #e6e6e6; --soft: #f5f5f3; --bg: #fff;
-  --accent: #1d1bff; --danger: #c62828; --ok: #1b7f3b; --warn: #a15c00;
+  --accent: #d4467c; --grid: #e0709a; --danger: #c62828; --ok: #1b7f3b; --warn: #a15c00;
   --side: 270px; --top: 54px;
 }
 * { box-sizing: border-box; }
@@ -194,3 +194,43 @@ kbd { font: inherit; font-size: 12px; font-weight: 700; background: var(--soft);
 .completeness b { padding: 2px 6px; border-radius: 6px; font-weight: 600; }
 .completeness b.ok { background: #e8f5e9; color: #1b5e20; }
 .completeness b.ko { background: #fdecea; color: #b3261e; }
+
+/* ---------- allure du site actuel : grille rose de fiche technique, mentions en mono, étiquettes « pl. » ---------- */
+@font-face { font-family: "Plex Mono"; src: url("https://raw.githubusercontent.com/augustinmarso/portfolio/main/src/app/fonts/plex-mono-400-latin.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Plex Mono"; src: url("https://raw.githubusercontent.com/augustinmarso/portfolio/main/src/app/fonts/plex-mono-500-latin.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+:root { --mono: "Plex Mono", ui-monospace, monospace; --muted: #737373; }
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background-color: var(--grid); opacity: .3;
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cg fill='none' stroke='black'%3E%3Cpath d='M20 0V160M40 0V160M60 0V160M80 0V160M100 0V160M120 0V160M140 0V160M0 20H160M0 40H160M0 60H160M0 80H160M0 100H160M0 120H160M0 140H160' stroke-opacity='.3' stroke-width='.5'/%3E%3Cpath d='M.5 0V160M0 .5H160' stroke-width='.75'/%3E%3Cpath d='M80 70V90M70 80H90' stroke-width='1.25'/%3E%3Ccircle cx='80' cy='80' r='4' stroke-width='.75'/%3E%3C/g%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cg fill='none' stroke='black'%3E%3Cpath d='M20 0V160M40 0V160M60 0V160M80 0V160M100 0V160M120 0V160M140 0V160M0 20H160M0 40H160M0 60H160M0 80H160M0 100H160M0 120H160M0 140H160' stroke-opacity='.3' stroke-width='.5'/%3E%3Cpath d='M.5 0V160M0 .5H160' stroke-width='.75'/%3E%3Cpath d='M80 70V90M70 80H90' stroke-width='1.25'/%3E%3Ccircle cx='80' cy='80' r='4' stroke-width='.75'/%3E%3C/g%3E%3C/svg%3E"); -webkit-mask-size: 160px 160px; mask-size: 160px 160px; }
+body { background: transparent; } html { background: #fff; }
+#top { background: #fffffff0; } #side { background: #ffffffb0; }
+/* mentions : mono, minuscules capitales, interlettrage large (comme les fiches du site) */
+.hint, .field > span, .side-head, .preview-bar, .chip, .group-label, .list-head, .stat span, .completeness, .seg button, .media-box > .muted, .check {
+  font-family: var(--mono); font-weight: 400; font-size: 11px; text-transform: uppercase; letter-spacing: .12em; }
+.seg button { font-size: 10px; }
+h2 { font-weight: 700; letter-spacing: -0.01em; }
+/* moins arrondi : fiche technique plutôt qu'application */
+button, .button, .seg, .chip, .chip-btn, .batch, #toast { border-radius: 2px; }
+input, textarea, select, .card, .box, .list, .media-box, .stat, .drop, dialog, #side li, .card img, .card .pick { border-radius: 2px; }
+.seg button.on { border-radius: 1px; }
+input:focus, textarea:focus, select:focus { outline: 1px solid var(--accent); }
+.card { border-color: #d9d9d9; }
+.card.proc { background: #fff; }
+.card.selected { outline: 2px solid var(--accent); }
+.card .num, .card .cov, .card .pdf { top: 12px; border-radius: 0; padding: 0 4px; font: 400 10px/16px var(--mono); text-transform: uppercase; letter-spacing: .12em; background: #fff; border: 1px solid currentColor; text-decoration: none; }
+.card .cov { background: #fff; color: var(--accent); }
+.card .pdf { position: absolute; right: 12px; top: 34px; z-index: 1; }
+.card.hidden .pick img { opacity: .3; }
+.card.hidden .num { color: var(--muted); border-style: dashed; }
+.card .acts { flex-wrap: wrap; gap: 0; justify-content: space-between; }
+.card .acts .small { font: 400 9.5px var(--mono); text-transform: uppercase; letter-spacing: .06em; padding: 3px 3px; }
+.cap-wrap .cap { padding-bottom: 16px; }
+.grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.cap-wrap { position: relative; }
+.cap-wrap .count { position: absolute; right: 6px; bottom: 4px; font: 400 9px var(--mono); color: var(--muted); pointer-events: none; }
+.cap-wrap .count.long { color: var(--danger); }
+.cap-wrap:has(.count.long) .cap { border-color: var(--danger); }
+.group-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; margin-top: 10px; font: 400 11px var(--mono); text-transform: uppercase; letter-spacing: .12em; }
+.group-head .rule { flex: 1; border-top: 1px solid currentColor; opacity: .25; }
+.group-head:first-child { margin-top: 0; }
+.completeness b { border-radius: 0; font-weight: 400; }
+#side li.sel { border-radius: 2px; }

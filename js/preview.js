@@ -1,6 +1,7 @@
 // Aperçu en direct : la page telle qu'elle sera sur le site (mêmes colonnes, police, onglets),
 // redessinée à chaque modification dans une iframe isolée.
 import { FONT } from "./config.js";
+import { displayOrder, plateNumbers, plateHidden } from "./model.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const rich = (s) => esc(s).replace(/\[(\d+)\]/g, "<sup>$1</sup>").replace(/\[\[([^|\]]+)\|[^\]]+\]\]/g, "<u>$1</u>");
@@ -24,6 +25,7 @@ dl { margin: 32px 0 0; display: grid; gap: 4px; font-weight: 600; } dl div { dis
 .plates { display: grid; gap: 48px; }
 figure { margin: 0; } figure img, figure video { display: block; width: 100%; height: auto; background: #f4f4f4; }
 figcaption { margin-top: 12px; font-size: 14px; font-weight: 600; color: #737373; text-transform: lowercase; }
+figcaption .pl { display: inline-block; margin-right: 8px; padding: 0 4px; border: 1px solid currentColor; font: 400 10px/16px ui-monospace, monospace; text-transform: uppercase; letter-spacing: .12em; vertical-align: 1px; }
 .yt { position: relative; aspect-ratio: 16/9; background: #111 center/cover; } .yt.v { aspect-ratio: 9/16; max-width: 240px; }
 .yt::after { content: "▶"; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 40px; }
 .empty { color: #737373; font-weight: 600; }
@@ -56,7 +58,9 @@ const doc = (body, active) => `<!doctype html><html lang="fr"><head><meta charse
 export function projectPreview({ project, title, view, urlOf, video, embeds }) {
   const t = project.text;
   const produit = view === "produit";
-  const shown = project.images.filter((i) => i.proc === !produit);
+  // même ordre et mêmes numéros que le site : processus par étape, planches masquées absentes
+  const nums = plateNumbers(project);
+  const shown = displayOrder(project).filter((i) => i.proc === !produit && !plateHidden(project, i));
   const row = (k, v) => (v ? `<div><dt>${k}</dt><dd>${v}</dd></div>` : "");
   const media = produit
     ? (video ? `<figure style="margin-top:48px;max-width:260px"><video src="${esc(video.src)}" poster="${esc(video.poster)}" muted controls style="border-radius:24px"></video></figure>` : "") +
@@ -68,7 +72,7 @@ export function projectPreview({ project, title, view, urlOf, video, embeds }) {
     <dl>${row("année", esc(t.year))}${row("contexte", esc(t.context?.toLowerCase()))}${row("équipe", esc(t.team?.toLowerCase()))}${row("thèmes", esc((t.themes ?? []).join(", ")))}${row("planches", shown.length)}</dl>
     ${t.intro ? `<p class="intro">${esc(t.intro)}</p>` : ""}${media}
   </div><div class="plates">
-    ${shown.length ? shown.map((i) => `<figure><img src="${esc(urlOf(i.sm ?? i.src))}" width="${i.width}" height="${i.height}" alt="">${i.caption ? `<figcaption>${esc(i.caption)}</figcaption>` : ""}</figure>`).join("") : `<p class="empty">${produit ? "pas encore de planche produit pour ce projet." : "le processus de ce projet n'est pas encore en ligne."}</p>`}
+    ${shown.length ? shown.map((i) => `<figure><img src="${esc(urlOf(i.sm ?? i.src))}" width="${i.width}" height="${i.height}" alt=""><figcaption><span class="pl">pl. ${nums.get(i.src)}</span>${esc(i.caption)}${project.text.lire?.[i.src.split("/").pop()] ? ` <u>lire (pdf)</u>` : ""}</figcaption></figure>`).join("") : `<p class="empty">${produit ? "pas encore de planche produit pour ce projet." : "le processus de ce projet n'est pas encore en ligne."}</p>`}
   </div></div>`;
   return doc(body, null);
 }
