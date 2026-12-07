@@ -11,10 +11,16 @@ Ce dépôt-ci ne contient que l'éditeur (HTML, CSS et JavaScript sans dépendan
 Double-cliquer sur `ouvrir-editeur.cmd` : l'éditeur s'ouvre dans Chrome sur http://localhost:5330 avec la connexion
 GitHub de `gh` (`gh auth login`, une seule fois). Pas de code, pas d'écran de connexion. Fermer la fenêtre noire l'arrête.
 
-## En ligne : jeton GitHub
+## En ligne : code d'accès
 
-Il n'y a plus de code d'accès. En ligne, l'éditeur demande un jeton GitHub (voir plus bas) une seule fois
-par appareil ; il le garde ensuite dans le navigateur et s'ouvre directement (« déconnexion » l'oublie). Sur ce PC, `ouvrir-editeur.cmd` évite même cette étape.
+On entre avec un **code d'accès** (au moins 10 caractères). Coché « se souvenir sur cet appareil », l'éditeur
+s'ouvre ensuite directement sur cet appareil ; ailleurs, on tape le code.
+
+Comment ça marche : le jeton GitHub (voir plus bas) est chiffré dans le navigateur avec le code (PBKDF2-SHA256,
+1 200 000 itérations → AES-GCM 256) et rangé dans le dépôt du portfolio, `editeur/acces.json`. Ce fichier est
+public mais illisible sans le code ; il n'est pas servi par le site. Changer le code : bouton « code d'accès ».
+Code oublié ou jeton expiré : « Entrer avec un jeton GitHub », puis recréer un code. Sur ce PC (`ouvrir-editeur.cmd`),
+pas de code : le jeton de `gh` ouvre tout le compte, il n'est jamais chiffré dans le dépôt.
 
 ## Le jeton GitHub (une seule fois, puis à chaque expiration)
 
@@ -23,7 +29,7 @@ Il faut un jeton GitHub « fine-grained » :
 1. https://github.com/settings/personal-access-tokens/new
 2. Repository access : *Only select repositories* → `portfolio`.
 3. Permissions : **Contents : Read and write** ; en option **Actions : Read-only**, pour que l'éditeur affiche quand le site est à jour après une publication.
-4. Coller le jeton dans l'éditeur.
+4. Coller le jeton dans l'éditeur (lien « Entrer avec un jeton GitHub ») : il propose aussitôt de créer le code d'accès.
 
 ## Ce qu'on peut faire
 

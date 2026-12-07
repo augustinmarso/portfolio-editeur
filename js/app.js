@@ -2,6 +2,7 @@
 // corbeille, édition par lot, puis publication en un commit sur le dépôt du portfolio.
 import { OWNER, REPO, SITE, THEMES, RAW_BASE, MOCK, PATHS } from "./config.js";
 import * as gh from "./github.js";
+import { lock, unlock, MIN_CODE } from "./crypto.js";
 import { load, changedFiles, usedMedia, validate, repoPath, slugify, emptyText, displayOrder, plateNumbers, plateHidden, plateSize, fileName, LEGENDE_MAX } from "./model.js";
 import { S, change, undo, redo, backTo, reset, refresh, subscribe, loadDraft, clearDraft, setDirtyCheck } from "./store.js";
 import { plate, thumb, poster, sizeOf, mb, filigrane, FILIGRANE } from "./media.js";
@@ -61,16 +62,52 @@ setPlateResolver((v) => { const img = plateOf(v); return img ? urlOf(img.sm ?? i
 setDirtyCheck(() => { const p = pending(); return p.files.length + p.media.length > 0; });
 
 // ---------- connexion ----------
-// En ligne : jeton GitHub collé une fois par appareil, puis gardé (plus de code d'accès).
-// Sur ce PC via outils/local.mjs : jeton de `gh`, sans rien demander.
-const TOKEN_KEY = "ed:token"; // jeton GitHub gardé sur cet appareil : collé une seule fois, ensuite l'éditeur s'ouvre directement
+// En ligne : on entre avec le code d'accès. Le jeton GitHub est rangé chiffré par ce code dans le dépôt du
+// portfolio (editeur/acces.json) et déchiffré ici ; « se souvenir » garde le jeton sur l'appareil, qui s'ouvre
+// ensuite directement. Le jeton n'est demandé qu'une fois, pour créer le code (ou quand il expire).
+// Sur ce PC via outils/local.mjs : jeton de `gh`, sans rien demander (et pas de code : ce jeton-là ouvre tout le compte).
+const TOKEN_KEY = "ed:token"; // jeton gardé sur cet appareil (« se souvenir »)
 const LOCAL = !MOCK && ["localhost", "127.0.0.1"].includes(location.hostname); // lancé par outils/local.mjs
-// anciennes versions : jeton gardé en clair d'une visite à l'autre → repris pour cette session puis effacé
 let TOKEN = null;
-localStorage.removeItem("ed:code"); // ancien code d'accès mémorisé
+localStorage.removeItem("ed:code"); // très ancienne version : code gardé en clair
 
 function screen(...children) {
   document.body.replaceChildren(h("div", { class: "login" }, h("h1", {}, "Éditeur du portfolio"), ...children.filter(Boolean)));
+}
+const garde = (t, oui) => (oui ? localStorage : sessionStorage).setItem(TOKEN_KEY, t);
+
+async function tokenFromCode(code) {
+  const raw = await gh.readPublic(PATHS.acces);
+  if (!raw) throw Object.assign(new Error("Aucun code d'accès n'a encore été créé."), { noCode: true });
+  return unlock(JSON.parse(raw), code);
+}
+
+function codeScreen(error) {
+  const input = h("input", { type: "password", placeholder: "code d'accès", autocomplete: "current-password", spellcheck: "false" });
+  const remember = h("input", { type: "checkbox", checked: true });
+  const btn = h("button", { class: "primary" }, "Entrer");
+  const go = async () => {
+    if (!input.value) return;
+    btn.disabled = true;
+    btn.textContent = "Vérification…";
+    try {
+      TOKEN = await tokenFromCode(input.value);
+      garde(TOKEN, remember.checked);
+      start();
+    } catch (e) {
+      if (e.noCode) return loginScreen("Aucun code d'accès n'existe encore : entrer une première fois avec un jeton GitHub, l'éditeur proposera ensuite de créer le code.");
+      codeScreen(e.message);
+    }
+  };
+  btn.onclick = go;
+  input.addEventListener("keydown", (e) => e.key === "Enter" && go());
+  screen(
+    error && h("p", { class: "error" }, error),
+    h("label", { class: "field" }, h("span", {}, "code d'accès"), input),
+    h("label", { class: "check" }, remember, "se souvenir sur cet appareil"),
+    btn,
+    h("p", { class: "hint" }, h("a", { href: "#", onclick: (e) => { e.preventDefault(); loginScreen(); } }, "Entrer avec un jeton GitHub"), " (première fois, jeton expiré ou code oublié)."));
+  input.focus();
 }
 
 function loginScreen(error) {
@@ -83,7 +120,7 @@ function loginScreen(error) {
     const t = input.value.trim();
     if (!t) return;
     TOKEN = t;
-    localStorage.setItem(TOKEN_KEY, t);
+    garde(t, true);
     start();
   };
   input.addEventListener("keydown", (e) => e.key === "Enter" && go());
@@ -96,17 +133,60 @@ function loginScreen(error) {
       h("li", {}, "Permissions : ", h("b", {}, "Contents : Read and write"), " ; en option ", h("b", {}, "Actions : Read-only"), " pour voir dans l'éditeur quand le site est à jour."),
       h("li", {}, "Copier le jeton et le coller ici.")),
     h("label", { class: "field" }, h("span", {}, "jeton"), input),
-    h("p", { class: "hint" }, "À coller une seule fois : ensuite, l'éditeur s'ouvre directement sur cet appareil."),
-    h("button", { class: "primary", onclick: go }, "Ouvrir l'éditeur"));
+    h("p", { class: "hint" }, "Une seule fois : l'éditeur propose ensuite un code d'accès, et le jeton ne sera plus demandé, ici ni ailleurs."),
+    h("button", { class: "primary", onclick: go }, "Ouvrir l'éditeur"),
+    h("p", { class: "hint" }, h("a", { href: "#", onclick: (e) => { e.preventDefault(); codeScreen(); } }, "J'ai un code d'accès")));
   input.focus();
+}
+
+// Crée ou change le code : chiffre le jeton de la session et l'enregistre dans le dépôt.
+async function createCode(first) {
+  const res = await modal((close) => {
+    const a = h("input", { type: "password", autocomplete: "new-password", placeholder: `au moins ${MIN_CODE} caractères` });
+    const b = h("input", { type: "password", autocomplete: "new-password" });
+    const err = h("p", { class: "error" });
+    const ok = () => {
+      if (a.value.length < MIN_CODE) return (err.textContent = `Au moins ${MIN_CODE} caractères (une petite phrase marche bien).`);
+      // le fichier chiffré est public : on écarte les codes faciles à essayer (chiffres seuls, peu de caractères différents)
+      if (/^\d+$/.test(a.value) || new Set(a.value.toLowerCase()).size < 7) return (err.textContent = "Code trop facile à deviner : mélanger plusieurs mots ou caractères différents.");
+      if (a.value !== b.value) return (err.textContent = "Les deux codes ne sont pas identiques.");
+      close({ code: a.value });
+    };
+    b.addEventListener("keydown", (e) => e.key === "Enter" && ok());
+    setTimeout(() => a.focus());
+    return h("div", {},
+      h("h2", {}, first ? "Créer un code d'accès" : "Changer le code d'accès"),
+      h("p", { class: "muted" }, "Avec ce code, plus besoin du jeton GitHub : il est gardé chiffré dans le dépôt et seul le code permet de l'ouvrir, depuis n'importe quel appareil."),
+      h("label", { class: "field" }, h("span", {}, "code"), a),
+      h("label", { class: "field" }, h("span", {}, "confirmer"), b),
+      h("p", { class: "hint" }, "Le fichier chiffré est public : un code long empêche de le deviner. Code oublié : entrer avec un jeton et en créer un autre."),
+      !first && h("p", { class: "hint" }, "L'ancienne version chiffrée reste dans l'historique du dépôt. Si l'ancien code a pu être vu, supprime aussi le jeton sur GitHub (Settings → Personal access tokens), crée-en un nouveau et entre avec lui avant d'enregistrer le nouveau code."),
+      err,
+      h("div", { class: "row end" }, h("button", { onclick: () => close(null) }, first ? "Plus tard" : "Annuler"), h("button", { class: "primary", onclick: ok }, "Enregistrer le code")));
+  });
+  if (!res) return;
+  toast("Chiffrement du jeton…");
+  try {
+    const box = await lock(TOKEN, res.code);
+    await gh.commitFiles({
+      parent: await gh.headSha(),
+      files: [{ path: PATHS.acces, text: JSON.stringify(box, null, 2) + "\n" }],
+      message: "Code d'accès de l'éditeur (jeton chiffré)",
+    });
+    S.hasCode = true;
+    renderTop();
+    toast("Code d'accès enregistré ✓");
+  } catch (e) {
+    toast(`Code non enregistré : ${e.message}`, "error");
+  }
 }
 
 // ---------- démarrage ----------
 async function start() {
-  TOKEN ??= localStorage.getItem(TOKEN_KEY);
+  TOKEN ??= localStorage.getItem(TOKEN_KEY) ?? sessionStorage.getItem(TOKEN_KEY);
   // Sur ce PC (outils/local.mjs) : jeton de `gh`, pas de code ni d'écran de connexion.
   if (!TOKEN && LOCAL) TOKEN = await fetch("/jeton", { cache: "no-store" }).then((r) => (r.ok ? r.text() : null)).catch(() => null);
-  if (!TOKEN) return loginScreen();
+  if (!TOKEN) return codeScreen();
   gh.setToken(TOKEN);
   document.body.replaceChildren(h("div", { class: "loading" }, h("p", {}, "Connexion à GitHub…"), h("progress", {})));
   try {
@@ -115,7 +195,8 @@ async function start() {
   } catch (e) {
     TOKEN = null;
     localStorage.removeItem(TOKEN_KEY);
-    return loginScreen(e.status === 401 ? "Le jeton GitHub est refusé (expiré ou supprimé) : en créer un nouveau." : e.message);
+    sessionStorage.removeItem(TOKEN_KEY);
+    return loginScreen(e.status === 401 ? "Le jeton GitHub est refusé (expiré ou supprimé) : en créer un nouveau, puis recréer le code d'accès." : e.message);
   }
   const draft = await loadDraft();
   let resume = false;
@@ -143,11 +224,14 @@ async function start() {
     document.body.replaceChildren(h("div", { class: "loading" }, h("p", { class: "error" }, `Chargement impossible : ${e.message}`), h("button", { onclick: start }, "Réessayer")));
     return;
   }
+  S.hasCode = PATHS.acces in S.base.tree.files;
   shell();
   route();
   window.addEventListener("hashchange", route);
   subscribe((soft) => (soft ? chrome() : render()));
   render();
+  // en ligne sans code encore : on propose de le créer avec le jeton de cette session
+  if (!S.hasCode && !LOCAL) createCode(true);
 }
 
 // ---------- squelette ----------
@@ -225,7 +309,8 @@ function renderTop() {
     h("button", { class: `ghost ${ui.previewOn ? "on" : ""}`, title: "Afficher ou masquer l'aperçu (Ctrl+P)", onclick: togglePreview }, "aperçu"),
     h("button", { class: "ghost", title: "Raccourcis clavier (?)", onclick: shortcuts }, "?"),
     h("button", { class: "primary", disabled: !n, title: "Publier en ligne (Ctrl+S)", onclick: publish }, "Publier"),
-    !LOCAL && h("button", { class: "ghost small", title: "Fermer la session", onclick: logout }, "déconnexion"),
+    !LOCAL && h("button", { class: "ghost small", title: S.hasCode ? "Changer le code d'accès" : "Créer un code d'accès (plus besoin du jeton)", onclick: () => createCode(!S.hasCode) }, "code d'accès"),
+    !LOCAL && h("button", { class: "ghost small", title: "Fermer la session sur cet appareil", onclick: logout }, "déconnexion"),
   ].filter(Boolean));
   document.body.classList.toggle("no-preview", !ui.previewOn);
   document.title = `${n ? "● " : ""}Éditeur du portfolio`;
@@ -1251,8 +1336,9 @@ function shortcuts() {
 }
 
 async function logout() {
-  if (!(await confirmBox("Se déconnecter ?", "Le jeton GitHub est oublié sur cet appareil : il faudra le recoller. Le brouillon reste gardé.", "Se déconnecter"))) return;
+  if (!(await confirmBox("Se déconnecter ?", "Il faudra retaper le code d'accès sur cet appareil. Le brouillon reste gardé.", "Se déconnecter"))) return;
   localStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(TOKEN_KEY);
   location.reload();
 }
 
