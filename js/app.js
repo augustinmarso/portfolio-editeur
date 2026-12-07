@@ -11,7 +11,7 @@ import { projectPreview, pagePreview } from "./preview.js";
 
 // ---------- état de l'interface ----------
 const ui = {
-  route: { kind: "home" }, // home | project(slug) | page(name) | versions | corbeille
+  route: { kind: "home" }, // home | project(slug) | page(name) | accueil | versions | corbeille
   filter: "toutes", // planches affichées : toutes | produit | processus
   sel: new Set(), // planches sélectionnées (src)
   anchor: null,
@@ -175,7 +175,7 @@ function route() {
   const [kind, arg] = decodeURIComponent(location.hash.slice(1)).split("/");
   if (kind === "projet" && project(arg)) ui.route = { kind: "project", slug: arg };
   else if (kind === "page" && SCHEMAS[arg]) ui.route = { kind: "page", name: arg };
-  else if (kind === "versions" || kind === "corbeille") ui.route = { kind };
+  else if (kind === "versions" || kind === "corbeille" || kind === "accueil") ui.route = { kind };
   else ui.route = { kind: "home" };
   ui.sel.clear();
   render();
@@ -192,6 +192,7 @@ function render() {
   const view =
     ui.route.kind === "project" ? projectView() :
     ui.route.kind === "page" ? pageView() :
+    ui.route.kind === "accueil" ? accueilView() :
     ui.route.kind === "versions" ? versionsView() :
     ui.route.kind === "corbeille" ? corbeilleView() : homeView();
   keepMedia(main, view); // planches déjà affichées gardées : pas de rechargement, pas de clignotement
@@ -263,8 +264,11 @@ function renderSide() {
     h("p", { class: "hint" }, "Glisser pour changer l'ordre sur le site."),
     list,
     h("div", { class: "side-head" }, h("span", {}, "Pages")),
-    h("ol", { class: "links" }, pages.map((k) =>
-      h("li", { class: ui.route.name === k ? "sel" : "", onclick: () => go(`page/${k}`) }, k, pageDirty(k) && h("span", { class: "dot" })))),
+    h("ol", { class: "links" },
+      h("li", { class: ui.route.kind === "accueil" ? "sel" : "", onclick: () => go("accueil") }, "accueil (vue de l'index)",
+        JSON.stringify(S.docs.site.accueil) !== JSON.stringify(S.base?.docs.site.accueil) && h("span", { class: "dot" })),
+      pages.map((k) =>
+        h("li", { class: ui.route.name === k ? "sel" : "", onclick: () => go(`page/${k}`) }, k, pageDirty(k) && h("span", { class: "dot" })))),
     h("div", { class: "side-head" }, h("span", {}, "Outils")),
     h("ol", { class: "links" },
       h("li", { class: ui.route.kind === "versions" ? "sel" : "", onclick: () => go("versions") }, "versions et historique"),
@@ -950,6 +954,52 @@ function pageView() {
   return h("div", { class: "page" },
     h("div", { class: "row" }, h("h1", {}, titles[name]), h("span", { class: "sp" }), h("a", { class: "button ghost", href: SITE + urls[name], target: "_blank", rel: "noreferrer" }, "voir en ligne ↗")),
     form(SCHEMAS[name], ["pages", name], render));
+}
+
+// ---------- accueil ----------
+// Vue de la page d'accueil du site (site.json → accueil, lu par src/lib/accueil.ts du portfolio) :
+// une vue par défaut, et des périodes (dates incluses) où une autre vue la remplace.
+const VUES = { index: "index (canvas)", cercle: "cercle", plateau: "plateau" };
+const jourLocal = () => new Date().toLocaleDateString("sv-SE");
+function vueDuJour(a, jour) {
+  const p = a?.periodes?.find((x) => (!x.du || x.du <= jour) && (!x.au || jour <= x.au));
+  return p?.vue ?? a?.vue ?? "index";
+}
+function accueilView() {
+  const a = S.docs.site.accueil ?? {};
+  const periodes = a.periodes ?? [];
+  // modifie une copie de site.accueil ; retire le réglage s'il revient à « index sans période »
+  const maj = (label, fn) => change(label, (d) => {
+    const x = structuredClone(d.site.accueil ?? {});
+    fn(x);
+    if (!x.periodes?.length) delete x.periodes;
+    if (x.vue === "index" && !x.periodes) delete d.site.accueil; else d.site.accueil = x;
+  });
+  const choix = (valeur, surChoix) =>
+    h("div", { class: "row" }, Object.entries(VUES).map(([v, nom]) =>
+      h("button", { class: `chip-btn ${valeur === v ? "on" : ""}`, onclick: () => surChoix(v) }, nom)));
+  const aujourdhui = jourLocal();
+  return h("div", { class: "page" },
+    h("div", { class: "row" }, h("h1", {}, "Accueil : vue de l'index"), h("span", { class: "sp" }), h("a", { class: "button ghost", href: SITE + "/", target: "_blank", rel: "noreferrer" }, "voir en ligne ↗")),
+    h("p", { class: "muted" }, "Choisir ce que montre la page d'accueil : l'index (le canvas), le cercle ou le plateau. Une période remplace la vue par défaut entre deux dates (incluses), à la date du visiteur. Les boutons du bas du site permettent toujours de passer d'une vue à l'autre."),
+    h("div", { class: "box" },
+      h("h2", { style: "margin-top:0" }, "Vue par défaut"),
+      choix(a.vue ?? "index", (v) => maj(`Accueil : ${VUES[v]} par défaut`, (x) => { x.vue = v; }))),
+    h("div", { class: "box" },
+      h("h2", { style: "margin-top:0" }, "Périodes"),
+      periodes.length ? null : h("p", { class: "muted" }, "Aucune période : la vue par défaut sert toute l'année."),
+      periodes.map((p, i) =>
+        h("div", { class: "row", style: "margin:8px 0" },
+          choix(p.vue, (v) => maj(`Accueil : période en ${VUES[v]}`, (x) => { x.periodes[i].vue = v; })),
+          h("label", {}, "du ", h("input", { type: "date", value: p.du ?? "", onchange: (e) => maj("Accueil : début de période", (x) => { x.periodes[i].du = e.target.value || undefined; }) })),
+          h("label", {}, "au ", h("input", { type: "date", value: p.au ?? "", onchange: (e) => maj("Accueil : fin de période", (x) => { x.periodes[i].au = e.target.value || undefined; }) })),
+          p.du && p.au && p.du > p.au && h("span", { class: "chip err" }, "la fin est avant le début"),
+          h("button", { class: "ghost small", onclick: () => maj("Accueil : période retirée", (x) => { x.periodes.splice(i, 1); }) }, "retirer"))),
+      h("button", { class: "small", onclick: () => maj("Accueil : période ajoutée", (x) => {
+        const fin = new Date(Date.now() + 6 * 864e5).toLocaleDateString("sv-SE");
+        x.periodes = [...(x.periodes ?? []), { vue: "plateau", du: aujourdhui, au: fin }];
+      }) }, "+ ajouter une période (une semaine dès aujourd'hui)")),
+    h("p", {}, "Aujourd'hui (", aujourdhui, "), l'accueil montre : ", h("b", {}, VUES[vueDuJour(S.docs.site.accueil, aujourdhui)]), "."));
 }
 
 // ---------- versions ----------

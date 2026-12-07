@@ -25,7 +25,8 @@ createServer(async (req, res) => {
   const file = normalize(join(ROOT, path === "/" ? "index.html" : path));
   if (!file.startsWith(normalize(ROOT)) || file.includes(".git")) return res.writeHead(404).end();
   try {
-    res.writeHead(200, { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream", "Cache-Control": "no-store" }).end(await readFile(file));
+    const corps = await readFile(file); // lu avant l'en-tête : un fichier absent répond 404 sans faire tomber le serveur
+    res.writeHead(200, { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream", "Cache-Control": "no-store" }).end(corps);
   } catch {
     res.writeHead(404).end();
   }
