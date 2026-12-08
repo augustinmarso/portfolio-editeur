@@ -12,6 +12,7 @@ export const PATHS = {
   corbeille: "src/data/corbeille.json",
   acces: "editeur/acces.json", // jeton chiffré par le code d'accès (hors du site : seul public/ est servi)
   lien: "editeur/lien.json", // jeton chiffré par la clé du lien d'accès (#cle=…)
+  stats: "editeur/stats.json", // lien de partage Umami (statistiques de visite), chiffré par les jetons GitHub
   textsDir: "src/data/texts/",
   textsIndex: "src/data/texts/index.ts",
   pages: {
@@ -37,3 +38,7 @@ const local = ["localhost", "127.0.0.1"].includes(location.hostname);
 export const MOCK = local ? new URLSearchParams(location.search).get("mock") : null;
 export const API_BASE = MOCK || "https://api.github.com";
 export const RAW_BASE = MOCK ? `${MOCK}/raw` : `https://raw.githubusercontent.com/${OWNER}/${REPO}`;
+
+// Statistiques de visite (Umami Cloud). En mode essai, le faux serveur répond aussi à la place d'Umami.
+export const UMAMI_APP = MOCK ? `${MOCK}/umami` : "https://cloud.umami.is";
+export const UMAMI_API = `${UMAMI_APP}/api`;

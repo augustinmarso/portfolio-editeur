@@ -18,6 +18,36 @@ const json = (res, code, body) => {
   res.writeHead(code, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
   res.end(JSON.stringify(body));
 };
+// Faux Umami (statistiques de visite) : chiffres inventés, mêmes formes de réponse que cloud.umami.is/api.
+// Lien de partage d'essai : http://localhost:5331/umami/share/essai1234
+function umami(res, p, url) {
+  if (p === "/umami/api/share/essai1234") return json(res, 200, { websiteId: "site-essai", token: "jeton-de-partage-essai" });
+  if (p.startsWith("/umami/api/share/")) return json(res, 404, { message: "Not Found" });
+  const m = p.match(/^\/umami\/api\/websites\/site-essai\/(.+)$/);
+  if (!m) return json(res, 404, { message: "Not Found" });
+  const n = (k, s = 1) => Math.round((Math.sin(k * 12.9898) * 43758.5453 % 1 + 1) % 1 * s);
+  const f = url.searchParams.get("path") ? 0.2 : 1; // filtre « projet » : moins de visites
+  if (m[1] === "stats") return json(res, 200, { pageviews: 1240 * f | 0, visitors: 310 * f | 0, visits: 402 * f | 0, bounces: 150 * f | 0, totaltime: 402 * 95 * f | 0, comparison: { pageviews: 1100 * f | 0, visitors: 330 * f | 0, visits: 380 * f | 0, bounces: 160, totaltime: 30000 } });
+  if (m[1] === "pageviews") {
+    const a = +url.searchParams.get("startAt"), b = +url.searchParams.get("endAt"), pas = url.searchParams.get("unit") === "hour" ? 36e5 : 864e5;
+    const xs = []; for (let t = a; t < b; t += pas) xs.push(new Date(t).toISOString().slice(0, 19).replace("T", " "));
+    return json(res, 200, { pageviews: xs.map((x, i) => ({ x, y: n(i + 1, 60 * f) + 5 })), sessions: xs.map((x, i) => ({ x, y: n(i + 1, 20 * f) + 2 })) });
+  }
+  if (m[1] === "metrics") {
+    const listes = {
+      path: ["/portfolio/", "/portfolio/projets/kai/", "/portfolio/projets/ephemeride/", "/portfolio/projets/kai/processus/", "/portfolio/plateau/", "/portfolio/cv/", "/portfolio/projets/cafetiere-au-beurre/"],
+      entry: ["/portfolio/", "/portfolio/projets/kai/", "/portfolio/plateau/"],
+      referrer: ["www.linkedin.com", "www.google.com", "www.instagram.com", "www.behance.net"],
+      country: ["FR", "BE", "CH", "US", "JP"], city: ["Paris", "Lyon", "Bruxelles", "Genève"], device: ["desktop", "mobile", "laptop", "tablet"],
+      browser: ["chrome", "safari", "firefox", "edge-chromium"], os: ["Windows 10", "iOS", "Mac OS", "Android"], screen: ["1920x1080", "390x844", "1440x900"],
+      language: ["fr-FR", "en-US", "de"], event: ["glisse", "vue d'accueil", "zoom", "pdf", "lien sortant", "bas de page"],
+    }[url.searchParams.get("type")] ?? [];
+    return json(res, 200, listes.map((x, i) => ({ x, y: Math.round((200 - i * 30) * f) })));
+  }
+  if (m[1] === "event-data/values") return json(res, 200, [{ value: "kai", total: 12 }, { value: "ephemeride", total: 7 }, { value: "am", total: 3 }]);
+  return json(res, 404, { message: `mock umami : ${p} non géré` });
+}
+
 const readBody = (req) => new Promise((ok) => { const c = []; req.on("data", (d) => c.push(d)); req.on("end", () => ok(Buffer.concat(c).toString())); });
 
 http.createServer(async (req, res) => {
@@ -29,6 +59,7 @@ http.createServer(async (req, res) => {
   const p = decodeURIComponent(url.pathname);
   try {
     let m;
+    if (p.startsWith("/umami/")) return umami(res, p, url);
     if ((m = p.match(/^\/raw\/([0-9a-f]{40})\/(.+)$/))) {
       const buf = git(["show", `${m[1]}:${m[2]}`]);
       const type = { webp: "image/webp", jpg: "image/jpeg", gif: "image/gif", png: "image/png", mp4: "video/mp4", woff2: "font/woff2" }[m[2].split(".").pop()] ?? "application/octet-stream";

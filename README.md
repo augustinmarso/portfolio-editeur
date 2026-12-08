@@ -55,6 +55,20 @@ Il faut un jeton GitHub « fine-grained » :
 
 Raccourcis : touche `?` dans l'éditeur.
 
+## Statistiques de visite
+
+Le site est mesuré par [Umami Cloud](https://cloud.umami.is) : sans cookie ni donnée personnelle, donc sans bandeau
+(`src/lib/mesure.ts` et `src/components/mesure.tsx` du portfolio). Umami relève les pages vues, visiteurs, visites,
+durée, rebond, provenance, pays, villes, langues, appareils, navigateurs, systèmes et tailles d'écran ; le site envoie
+en plus des événements : ronds glissés du plateau (`glisse`), vue d'accueil affichée, images agrandies (`zoom`), PDF,
+liens sortants, e-mail, vidéos YouTube, changement de couleurs, message de contact, page lue jusqu'en bas.
+
+Rubrique « statistiques de visite » de l'éditeur : chiffres et courbe par période (24 h à 1 an), filtre par projet,
+classements. Elle lit Umami par le **lien de partage** du site (lecture seule, un seul site), collé une fois dans
+l'éditeur : il est rangé chiffré dans `editeur/stats.json` du dépôt du portfolio, une boîte par jeton GitHub (le jeton
+sert de clé). Un nouvel appareil connecté avec le même jeton le retrouve seul ; avec un autre jeton, recoller le lien.
+Lien qui a fuité : le supprimer dans Umami (Edit → Share URL) et en créer un autre.
+
 ## Fichiers du portfolio touchés
 
 `src/data/projects.json`, `src/data/texts/*.json` (+ `index.ts`), `src/data/site.json`, `src/data/embeds.json`,

@@ -9,10 +9,11 @@ import { plate, thumb, poster, sizeOf, mb, filigrane, FILIGRANE } from "./media.
 import { $, $$, h, toast, modal, confirmBox, sortable, debounce, keepMedia } from "./dom.js";
 import { SCHEMAS, form, setPlateResolver } from "./forms.js";
 import { projectPreview, pagePreview } from "./preview.js";
+import { statsView } from "./stats.js";
 
 // ---------- état de l'interface ----------
 const ui = {
-  route: { kind: "home" }, // home | project(slug) | page(name) | accueil | versions | corbeille
+  route: { kind: "home" }, // home | project(slug) | page(name) | accueil | versions | corbeille | statistiques
   filter: "toutes", // planches affichées : toutes | produit | processus
   sel: new Set(), // planches sélectionnées (src)
   anchor: null,
@@ -296,7 +297,7 @@ function route() {
   const [kind, arg] = decodeURIComponent(location.hash.slice(1)).split("/");
   if (kind === "projet" && project(arg)) ui.route = { kind: "project", slug: arg };
   else if (kind === "page" && SCHEMAS[arg]) ui.route = { kind: "page", name: arg };
-  else if (kind === "versions" || kind === "corbeille" || kind === "accueil") ui.route = { kind };
+  else if (["versions", "corbeille", "accueil", "statistiques"].includes(kind)) ui.route = { kind };
   else ui.route = { kind: "home" };
   ui.sel.clear();
   render();
@@ -315,6 +316,7 @@ function render() {
     ui.route.kind === "page" ? pageView() :
     ui.route.kind === "accueil" ? accueilView() :
     ui.route.kind === "versions" ? versionsView() :
+    ui.route.kind === "statistiques" ? statsView({ token: TOKEN, projects: S.docs.projects, titleOf, base: new URL(SITE).pathname }) :
     ui.route.kind === "corbeille" ? corbeilleView() : homeView();
   keepMedia(main, view); // planches déjà affichées gardées : pas de rechargement, pas de clignotement
   main.replaceChildren(view);
@@ -394,6 +396,7 @@ function renderSide() {
         h("li", { class: ui.route.name === k ? "sel" : "", onclick: () => go(`page/${k}`) }, k, pageDirty(k) && h("span", { class: "dot" })))),
     h("div", { class: "side-head" }, h("span", {}, "Outils")),
     h("ol", { class: "links" },
+      h("li", { class: ui.route.kind === "statistiques" ? "sel" : "", onclick: () => go("statistiques") }, "statistiques de visite"),
       h("li", { class: ui.route.kind === "versions" ? "sel" : "", onclick: () => go("versions") }, "versions et historique"),
       h("li", { class: ui.route.kind === "corbeille" ? "sel" : "", onclick: () => go("corbeille") }, "corbeille", S.docs.corbeille.projets.length ? h("span", { class: "n" }, S.docs.corbeille.projets.length) : null),
       h("li", { onclick: () => window.open(SITE, "_blank") }, "site en ligne ↗")),
