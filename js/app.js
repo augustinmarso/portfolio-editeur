@@ -1126,22 +1126,23 @@ function pageView() {
 
 // ---------- accueil ----------
 // Vue de la page d'accueil du site (site.json → accueil, lu par src/lib/accueil.ts du portfolio) :
-// une vue par défaut, et des périodes (dates incluses) où une autre vue la remplace.
-const VUES = { index: "index (canvas)", cercle: "cercle", plateau: "plateau" };
+// une vue par défaut (le plateau sans réglage), et des périodes (dates incluses) où une autre vue la remplace.
+// Le site ne montre que cette vue : plus de bouton pour passer de l'une à l'autre.
+const VUES = { plateau: "plateau", index: "index (canvas)", cercle: "cercle" };
 const jourLocal = () => new Date().toLocaleDateString("sv-SE");
 function vueDuJour(a, jour) {
   const p = a?.periodes?.find((x) => (!x.du || x.du <= jour) && (!x.au || jour <= x.au));
-  return p?.vue ?? a?.vue ?? "index";
+  return p?.vue ?? a?.vue ?? "plateau";
 }
 function accueilView() {
   const a = S.docs.site.accueil ?? {};
   const periodes = a.periodes ?? [];
-  // modifie une copie de site.accueil ; retire le réglage s'il revient à « index sans période »
+  // modifie une copie de site.accueil ; retire le réglage s'il revient à « plateau sans période »
   const maj = (label, fn) => change(label, (d) => {
     const x = structuredClone(d.site.accueil ?? {});
     fn(x);
     if (!x.periodes?.length) delete x.periodes;
-    if (x.vue === "index" && !x.periodes) delete d.site.accueil; else d.site.accueil = x;
+    if (x.vue === "plateau" && !x.periodes) delete d.site.accueil; else d.site.accueil = x;
   });
   const choix = (valeur, surChoix) =>
     h("div", { class: "row" }, Object.entries(VUES).map(([v, nom]) =>
@@ -1149,10 +1150,10 @@ function accueilView() {
   const aujourdhui = jourLocal();
   return h("div", { class: "page" },
     h("div", { class: "row" }, h("h1", {}, "Accueil : vue de l'index"), h("span", { class: "sp" }), h("a", { class: "button ghost", href: SITE + "/", target: "_blank", rel: "noreferrer" }, "voir en ligne ↗")),
-    h("p", { class: "muted" }, "Choisir ce que montre la page d'accueil : l'index (le canvas), le cercle ou le plateau. Une période remplace la vue par défaut entre deux dates (incluses), à la date du visiteur. Les boutons du bas du site permettent toujours de passer d'une vue à l'autre."),
+    h("p", { class: "muted" }, "Choisir la seule vue que montre la page d'accueil : le plateau, l'index (le canvas) ou le cercle. Le site n'a pas de bouton pour passer de l'une à l'autre. Une période remplace la vue par défaut entre deux dates (incluses), à la date du visiteur."),
     h("div", { class: "box" },
       h("h2", { style: "margin-top:0" }, "Vue par défaut"),
-      choix(a.vue ?? "index", (v) => maj(`Accueil : ${VUES[v]} par défaut`, (x) => { x.vue = v; }))),
+      choix(a.vue ?? "plateau", (v) => maj(`Accueil : ${VUES[v]} par défaut`, (x) => { x.vue = v; }))),
     h("div", { class: "box" },
       h("h2", { style: "margin-top:0" }, "Périodes"),
       periodes.length ? null : h("p", { class: "muted" }, "Aucune période : la vue par défaut sert toute l'année."),
@@ -1165,7 +1166,7 @@ function accueilView() {
           h("button", { class: "ghost small", onclick: () => maj("Accueil : période retirée", (x) => { x.periodes.splice(i, 1); }) }, "retirer"))),
       h("button", { class: "small", onclick: () => maj("Accueil : période ajoutée", (x) => {
         const fin = new Date(Date.now() + 6 * 864e5).toLocaleDateString("sv-SE");
-        x.periodes = [...(x.periodes ?? []), { vue: "plateau", du: aujourdhui, au: fin }];
+        x.periodes = [...(x.periodes ?? []), { vue: "index", du: aujourdhui, au: fin }];
       }) }, "+ ajouter une période (une semaine dès aujourd'hui)")),
     h("p", {}, "Aujourd'hui (", aujourdhui, "), l'accueil montre : ", h("b", {}, VUES[vueDuJour(S.docs.site.accueil, aujourdhui)]), "."));
 }
