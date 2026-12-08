@@ -181,9 +181,46 @@ async function createCode(first) {
   }
 }
 
+// Lien d'accès : …/portfolio-editeur/#cle=… ouvre l'éditeur sans code. La clé n'est que dans le lien (le # n'est
+// jamais envoyé au serveur) ; elle ouvre editeur/lien.json, le jeton chiffré. Nouveau lien = l'ancien ne marche plus.
+const CLE = location.hash.match(/^#cle=([\w-]+)$/)?.[1];
+if (CLE) history.replaceState(null, "", location.pathname + location.search); // la clé ne reste pas affichée
+
+async function createLink() {
+  if (!(await confirmBox("Créer un lien d'accès ?", "Toute personne qui a ce lien pourra modifier et publier le portfolio, sans code. Un nouveau lien remplace l'ancien, qui ne marchera plus.", "Créer le lien"))) return;
+  toast("Création du lien…");
+  try {
+    const cle = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replace(/\+/g, "-").replace(/\//g, "_");
+    const box = await lock(TOKEN, cle, 1000); // clé tirée au hasard (192 bits) : pas besoin de ralentir les essais
+    await gh.commitFiles({ parent: await gh.headSha(), files: [{ path: PATHS.lien, text: JSON.stringify(box, null, 2) + "\n" }], message: "Lien d'accès de l'éditeur (jeton chiffré)" });
+    const url = `${location.origin}${location.pathname}${location.search}#cle=${cle}`;
+    await navigator.clipboard?.writeText(url).catch(() => {});
+    modal((close) => {
+      const input = h("input", { readonly: true, value: url, onclick: (e) => e.target.select() });
+      return h("div", {},
+        h("h2", {}, "Lien d'accès"),
+        h("p", { class: "muted" }, "Copié dans le presse-papiers. Ouvrir ce lien suffit pour entrer dans l'éditeur, sur n'importe quel appareil."),
+        h("label", { class: "field" }, h("span", {}, "lien"), input),
+        h("div", { class: "row end" }, h("button", { class: "primary", onclick: () => close(null) }, "Fermer")));
+    });
+  } catch (e) {
+    toast(`Lien non créé : ${e.message}`, "error");
+  }
+}
+
 // ---------- démarrage ----------
 async function start() {
   TOKEN ??= localStorage.getItem(TOKEN_KEY) ?? sessionStorage.getItem(TOKEN_KEY);
+  if (!TOKEN && CLE) {
+    try {
+      const raw = await gh.readPublic(PATHS.lien);
+      if (!raw) throw new Error("Ce lien d'accès n'existe plus.");
+      TOKEN = await unlock(JSON.parse(raw), CLE);
+      garde(TOKEN, true);
+    } catch (e) {
+      return codeScreen(e.message === "Code incorrect." ? "Ce lien d'accès a été remplacé par un plus récent." : e.message);
+    }
+  }
   // Sur ce PC (outils/local.mjs) : jeton de `gh`, pas de code ni d'écran de connexion.
   if (!TOKEN && LOCAL) TOKEN = await fetch("/jeton", { cache: "no-store" }).then((r) => (r.ok ? r.text() : null)).catch(() => null);
   if (!TOKEN) return codeScreen();
@@ -231,7 +268,7 @@ async function start() {
   subscribe((soft) => (soft ? chrome() : render()));
   render();
   // en ligne sans code encore : on propose de le créer avec le jeton de cette session
-  if (!S.hasCode && !LOCAL) createCode(true);
+  if (!S.hasCode && !(PATHS.lien in S.base.tree.files) && !LOCAL) createCode(true);
 }
 
 // ---------- squelette ----------
@@ -310,6 +347,7 @@ function renderTop() {
     h("button", { class: "ghost", title: "Raccourcis clavier (?)", onclick: shortcuts }, "?"),
     h("button", { class: "primary", disabled: !n, title: "Publier en ligne (Ctrl+S)", onclick: publish }, "Publier"),
     !LOCAL && h("button", { class: "ghost small", title: S.hasCode ? "Changer le code d'accès" : "Créer un code d'accès (plus besoin du jeton)", onclick: () => createCode(!S.hasCode) }, "code d'accès"),
+    !LOCAL && h("button", { class: "ghost small", title: "Créer un lien qui ouvre l'éditeur sans code", onclick: createLink }, "lien d'accès"),
     !LOCAL && h("button", { class: "ghost small", title: "Fermer la session sur cet appareil", onclick: logout }, "déconnexion"),
   ].filter(Boolean));
   document.body.classList.toggle("no-preview", !ui.previewOn);

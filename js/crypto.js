@@ -11,12 +11,12 @@ async function keyFrom(code, salt, iterations) {
   return crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt, iterations }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
 
-export async function lock(token, code) {
+export async function lock(token, code, iterations = ITERATIONS) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const key = await keyFrom(code, salt, ITERATIONS);
+  const key = await keyFrom(code, salt, iterations);
   const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, te.encode(token));
-  return { v: 1, kdf: "PBKDF2-SHA256", iterations: ITERATIONS, salt: b64(salt), iv: b64(iv), data: b64(data), cree: new Date().toISOString() };
+  return { v: 1, kdf: "PBKDF2-SHA256", iterations, salt: b64(salt), iv: b64(iv), data: b64(data), cree: new Date().toISOString() };
 }
 
 // Renvoie le jeton, ou lève une erreur si le code est faux.

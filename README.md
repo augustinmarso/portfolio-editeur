@@ -11,6 +11,15 @@ Ce dépôt-ci ne contient que l'éditeur (HTML, CSS et JavaScript sans dépendan
 Double-cliquer sur `ouvrir-editeur.cmd` : l'éditeur s'ouvre dans Chrome sur http://localhost:5330 avec la connexion
 GitHub de `gh` (`gh auth login`, une seule fois). Pas de code, pas d'écran de connexion. Fermer la fenêtre noire l'arrête.
 
+## En ligne : lien d'accès (sans code)
+
+Bouton « lien d'accès » dans l'éditeur : il crée un lien `…/portfolio-editeur/#cle=…` (copié dans le presse-papiers).
+Ouvrir ce lien suffit pour entrer, sur n'importe quel appareil, sans code ni écran de connexion ; l'appareil reste
+ensuite connecté. La clé n'existe que dans le lien (la partie après `#` n'est jamais envoyée au serveur) : elle
+déchiffre le jeton rangé dans `editeur/lien.json` du dépôt du portfolio. **Qui a le lien peut publier** : ne le
+partager qu'aux bonnes personnes. Lien qui a fuité : recréer un lien (l'ancien ne marche plus) ; s'il a pu servir,
+supprimer aussi le jeton sur GitHub et en recréer un.
+
 ## En ligne : code d'accès
 
 On entre avec un **code d'accès** (au moins 10 caractères). Coché « se souvenir sur cet appareil », l'éditeur
