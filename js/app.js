@@ -71,6 +71,8 @@ const TOKEN_KEY = "ed:token"; // jeton gardé sur cet appareil (« se souvenir �
 const LOCAL = !MOCK && ["localhost", "127.0.0.1"].includes(location.hostname); // lancé par outils/local.mjs
 let TOKEN = null;
 localStorage.removeItem("ed:code"); // très ancienne version : code gardé en clair
+// Augustin ne se compte pas dans les statistiques : l'éditeur en ligne et le site partagent ce réglage (même domaine)
+localStorage.setItem("umami.disabled", "1");
 
 function screen(...children) {
   document.body.replaceChildren(h("div", { class: "login" }, h("h1", {}, "Éditeur du portfolio"), ...children.filter(Boolean)));
@@ -399,7 +401,7 @@ function renderSide() {
       h("li", { class: ui.route.kind === "statistiques" ? "sel" : "", onclick: () => go("statistiques") }, "statistiques de visite"),
       h("li", { class: ui.route.kind === "versions" ? "sel" : "", onclick: () => go("versions") }, "versions et historique"),
       h("li", { class: ui.route.kind === "corbeille" ? "sel" : "", onclick: () => go("corbeille") }, "corbeille", S.docs.corbeille.projets.length ? h("span", { class: "n" }, S.docs.corbeille.projets.length) : null),
-      h("li", { onclick: () => window.open(SITE, "_blank") }, "site en ligne ↗")),
+      h("li", { onclick: () => window.open(`${SITE}/?ne-pas-compter`, "_blank") }, "site en ligne ↗")),
   ];
   const holder = h("div", {}, fresh);
   keepMedia(side, holder); // vignettes gardées : la liste est redessinée à chaque frappe

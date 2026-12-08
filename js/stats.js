@@ -2,7 +2,7 @@
 // Accès en lecture seule par le « lien de partage » d'Umami : il ne permet que de lire les chiffres d'un seul site.
 // Ce lien est quand même rangé chiffré dans le dépôt (editeur/stats.json) : une boîte par jeton GitHub qui l'a
 // enregistré (le jeton, long et aléatoire, sert de clé), pour que chaque appareil connecté le retrouve tout seul.
-import { PATHS, BRANCH, UMAMI_API, UMAMI_APP } from "./config.js";
+import { PATHS, BRANCH, UMAMI_API, UMAMI_APP, SITE } from "./config.js";
 import * as gh from "./github.js";
 import { lock, unlock } from "./crypto.js";
 import { h, toast, modal } from "./dom.js";
@@ -140,6 +140,8 @@ export function statsView({ token, projects, titleOf, base }) {
   const view = h("div", { class: "page" },
     h("h1", {}, "Statistiques de visite"),
     h("p", { class: "muted" }, "Mesurées sur le site par Umami, sans cookie ni donnée personnelle. Les chiffres arrivent en direct."),
+    h("p", { class: "hint" }, "Tes propres visites ne comptent pas dans les navigateurs où tu as ouvert l'éditeur en ligne. Sur un autre navigateur ou téléphone : ouvrir une fois ",
+      h("a", { href: `${SITE}/?ne-pas-compter`, target: "_blank", rel: "noreferrer" }, `${SITE.replace("https://", "")}/?ne-pas-compter`), "."),
     h("div", { class: "row" },
       h("span", { class: "seg" }, PERIODES.map(([k, l]) => h("button", { class: k === periode ? "on" : "", onclick: () => { periode = k; localStorage.setItem("ed:stats-periode", k); dessine(); } }, l))),
       h("select", { onchange: (e) => { projet = e.target.value; dessine(); } },

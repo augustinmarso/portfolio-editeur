@@ -69,6 +69,10 @@ l'éditeur : il est rangé chiffré dans `editeur/stats.json` du dépôt du port
 sert de clé). Un nouvel appareil connecté avec le même jeton le retrouve seul ; avec un autre jeton, recoller le lien.
 Lien qui a fuité : le supprimer dans Umami (Edit → Share URL) et en créer un autre.
 
+Les visites d'Augustin ne comptent pas : ouvrir l'éditeur en ligne pose `umami.disabled` dans le navigateur (même
+domaine que le site) ; ailleurs, ouvrir une fois https://augustinmarso.github.io/portfolio/?ne-pas-compter (le lien
+« site en ligne ↗ » de l'éditeur le fait aussi). Effacer les données du site dans le navigateur annule ce réglage.
+
 ## Fichiers du portfolio touchés
 
 `src/data/projects.json`, `src/data/texts/*.json` (+ `index.ts`), `src/data/site.json`, `src/data/embeds.json`,
