@@ -407,7 +407,7 @@ function renderSide() {
 }
 
 // ---------- aperçu ----------
-let lastDoc = "";
+let lastDoc = "", lastVue = "";
 const schedulePreview = debounce((force) => drawPreview(force), 200);
 function drawPreview(force) {
   if (!ui.previewOn) return;
@@ -415,7 +415,10 @@ function drawPreview(force) {
   if (ui.route.kind === "project") {
     const p = project();
     const video = (S.docs.site.videos ?? []).includes(p.slug) ? { src: urlOf(`public/videos/${p.slug}.mp4`), poster: urlOf(`public/videos/${p.slug}.jpg`) } : null;
-    html = projectPreview({ project: p, title: titleOf(p), view: ui.previewView, urlOf, video, embeds: S.docs.embeds[p.slug] });
+    const list = S.docs.projects.filter((x) => !isHidden(x.slug));
+    const k = list.indexOf(p), nx = list[(k + 1) % list.length];
+    html = projectPreview({ project: p, title: titleOf(p), urlOf, video, embeds: S.docs.embeds[p.slug], index: Math.max(k, 0), count: list.length,
+      next: nx && nx !== p ? { title: titleOf(nx), cover: nx.cover && urlOf(nx.cover.src) } : null });
     label = `aperçu · ${titleOf(p)} · ${ui.previewView}`;
   } else if (ui.route.kind === "page") {
     html = pagePreview(ui.route.name, S.docs.pages[ui.route.name], (v) => { const img = plateOf(v); return img && urlOf(img.sm ?? img.src); });
@@ -427,7 +430,18 @@ function drawPreview(force) {
   $("#preview-label").textContent = label;
   $$("#preview .seg button").forEach((b) => b.classList.toggle("on", b.dataset.device === ui.previewDevice));
   const frame = $("#frame");
-  if (html === lastDoc && !force) return scaleFrame();
+  const vue = ui.route.kind === "project" ? `${ui.route.slug}:${ui.previewView}` : "";
+  // on ne fait défiler que quand on passe de produit à processus (ou l'inverse) sur le même projet
+  const goVue = () => {
+    if (vue === lastVue) return;
+    const meme = vue.split(":")[0] === lastVue.split(":")[0];
+    lastVue = vue;
+    if (!meme) return;
+    const d = frame.contentDocument;
+    if (ui.previewView === "produit") d?.getElementById("produit")?.scrollIntoView();
+    else d?.defaultView?.scrollTo(0, 0);
+  };
+  if (html === lastDoc && !force) return scaleFrame(), goVue();
   lastDoc = html;
   scaleFrame();
   // Page déjà chargée : on ne remplace que son contenu en gardant images et défilement (recharger
@@ -438,10 +452,10 @@ function drawPreview(force) {
     body.querySelectorAll("script").forEach((s) => s.remove()); // le script de la page est déjà actif
     keepMedia(doc.body, body);
     doc.body.replaceChildren(...body.childNodes);
-    return;
+    return goVue();
   }
   delete frame.dataset.ready;
-  frame.onload = () => (frame.dataset.ready = "1");
+  frame.onload = () => { frame.dataset.ready = "1"; goVue(); };
   frame.srcdoc = html;
 }
 function scaleFrame() {
@@ -537,7 +551,9 @@ function projectView() {
           const t = prompt("Nouveau thème :")?.trim().toLowerCase();
           if (t) change(`${titleOf(p)} : thèmes`, (d) => { const x = d.projects.find((x) => x.slug === slug).text; x.themes = [...new Set([...(x.themes ?? []), t])]; });
         } }, "+"))),
+    txt("accroche", "grande phrase (en gros au-dessus des images)", { optional: true, placeholder: "une phrase qui dit le projet" }),
     txt("intro", "texte de présentation", { area: true }),
+    notesEditor(p),
 
     h("h2", {}, "Index"),
     h("div", { class: "media-row" },
@@ -557,6 +573,29 @@ function projectView() {
 
     platesEditor(p)
   );
+}
+
+// Textes du processus, un par étape de la méthode (text.notesEtapes, « 1 » à « 5 » → paragraphes) :
+// sur le site, ils passent au-dessus des planches de leur étape. Une ligne vide sépare les paragraphes.
+function notesEditor(p) {
+  const slug = p.slug;
+  return h("details", { class: "box", open: Object.keys(p.text.notesEtapes ?? {}).length > 0 },
+    h("summary", {}, "textes du processus, par étape"),
+    h("p", { class: "hint" }, "Chaque texte passe au-dessus des planches de son étape. Une ligne vide sépare les paragraphes."),
+    stepTitles().map((titre, k) => {
+      const n = String(k + 1);
+      return h("label", { class: "field" }, h("span", {}, `${n}. ${titre}`),
+        h("textarea", {
+          rows: 3,
+          oninput: (e) => change(`${titleOf(p)} : texte de l'étape ${n}`, (d) => {
+            const t = d.projects.find((x) => x.slug === slug).text;
+            const paras = e.target.value.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+            const notes = { ...(t.notesEtapes ?? {}) };
+            if (paras.length) notes[n] = paras; else delete notes[n];
+            if (Object.keys(notes).length) t.notesEtapes = notes; else delete t.notesEtapes;
+          }, { coalesce: `${slug}.notes${n}`, soft: true }),
+        }, (p.text.notesEtapes?.[n] ?? []).join("\n\n")));
+    }));
 }
 
 function mediaBox(label, img, pickLabel, onFile, onRemove) {

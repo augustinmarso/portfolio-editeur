@@ -20,12 +20,23 @@ h1 { margin: 0; font-size: 48px; font-weight: 700; line-height: .95; letter-spac
 .tabs { margin-top: 24px; display: flex; gap: 20px; font-weight: 600; }
 .tabs a { color: #737373; text-decoration: none; border-bottom: 2px solid transparent; padding-bottom: 2px; cursor: pointer; }
 .tabs a.on { color: #0a0a0a; border-color: #0a0a0a; }
-dl { margin: 32px 0 0; display: grid; gap: 4px; font-weight: 600; } dl div { display: flex; gap: 8px; } dt { color: #737373; } dd { margin: 0; }
+dl { margin: 32px 0 0; display: grid; gap: 4px; font-weight: 600; } dl div { display: flex; gap: 8px; } dt { color: #737373; flex-shrink: 0; } dd { margin: 0; }
+.side dt { padding-top: 4px; font: 400 11px/1.4 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .12em; }
 .intro { margin-top: 32px; line-height: 1.6; max-width: 65ch; white-space: pre-line; }
-.plates { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 48px 16px; }
+.plates { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 32px 16px; }
+.main { display: grid; gap: 48px; align-content: start; } .main section { display: grid; gap: 24px; }
+.cols.acc { grid-template-rows: auto 1fr; } .cols.acc .side { grid-row: 1 / span 2; } .cols.acc .main { grid-column: 2; }
+.accroche { grid-column: 2; grid-row: 1; margin: 0 auto; padding: 96px 0; max-width: 56rem; text-align: center; text-wrap: balance; font-size: 48px; font-weight: 700; line-height: 1.05; letter-spacing: -0.03em; }
+.ref { display: inline-block; margin: 12px 0 0; padding: 2px 6px; border: 1px solid currentColor; font: 400 11px/16px ui-monospace, monospace; text-transform: uppercase; letter-spacing: .12em; }
+.notes { display: grid; gap: 12px; max-width: 65ch; line-height: 1.6; } .notes p { margin: 0; }
+h2#produit { margin: 0; padding-top: 16px; border-top: 1px solid #e5e5e5; font-size: 30px; font-weight: 700; letter-spacing: -0.02em; }
+.cartouche { margin: 64px 0 0; display: grid; grid-template-columns: repeat(8, minmax(0,1fr)); gap: 0; border-left: 1px solid #e0709a; border-top: 1px solid #e0709a; font: 400 10px/1.25 ui-monospace, monospace; text-transform: uppercase; }
+.cartouche div { display: block; padding: 6px 8px; border-right: 1px solid #e0709a; border-bottom: 1px solid #e0709a; } .cartouche .w2 { grid-column: span 2; } .cartouche dd { margin-top: 2px; text-transform: none; } .cartouche dt { color: #737373; }
+.next { margin-top: 48px; padding-top: 24px; border-top: 1px solid #e5e5e5; display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; font-weight: 600; }
+.next p { margin: 0; font-size: 48px; font-weight: 700; text-transform: lowercase; letter-spacing: -0.03em; } .next img { height: 112px; width: auto; }
 .plates > figure, .plates > p { width: 100%; } .plates > figure.petite { width: calc(50% - 8px); }
 figure { margin: 0; } figure img, figure video { display: block; width: 100%; height: auto; background: #f4f4f4; }
-figcaption { margin-top: 12px; font-size: 14px; font-weight: 600; color: #737373; text-transform: lowercase; }
+figcaption { margin-top: 12px; font: 400 13px/1.6 ui-monospace, monospace; color: #737373; }
 figcaption .pl { display: inline-block; margin-right: 8px; padding: 0 4px; border: 1px solid currentColor; font: 400 10px/16px ui-monospace, monospace; text-transform: uppercase; letter-spacing: .12em; vertical-align: 1px; }
 .yt { position: relative; aspect-ratio: 16/9; background: #111 center/cover; } .yt.v { aspect-ratio: 9/16; max-width: 240px; }
 .yt::after { content: "▶"; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 40px; }
@@ -48,32 +59,54 @@ ol.steps p { margin: 0; font-weight: 400; line-height: 1.6; max-width: 62ch; } o
 @media (max-width: 700px) {
   .bar { padding: 12px 16px; flex-wrap: wrap; font-size: 16px; } .bar nav { gap: 14px; }
   main { padding: 16px; } .cols, ol.steps li, .cv .line { grid-template-columns: 1fr; gap: 16px; }
-  .side { position: static; } h1 { font-size: 36px; } .hero h1 { font-size: 44px; } .quote { font-size: 24px; }
+  .side { position: static; } h1 { font-size: 36px; }
+  .cols.acc .side, .cols.acc .main, .accroche { grid-column: 1; grid-row: auto; } .accroche { padding: 56px 0; font-size: 30px; text-align: left; }
+  .cartouche { grid-template-columns: repeat(2, minmax(0,1fr)); } .next p { font-size: 30px; } .next img { display: none; } .hero h1 { font-size: 44px; } .quote { font-size: 24px; }
 }
 `;
 
 const header = (active) => `<div class="bar"><span>augustin marsollier</span><nav>${["index", "processus", "pourquoi", "cv", "contact"].map((l) => `<span class="${l === active ? "on" : ""}">${l}</span>`).join("")}</nav></div>`;
 const doc = (body, active) => `<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>${CSS}</style></head><body>${header(active)}<main>${body}</main>
-<script>document.addEventListener("click", (e) => { const t = e.target.closest("[data-view]"); if (t) parent.postMessage({ previewView: t.dataset.view }, "*"); });</script></body></html>`;
+<script>document.addEventListener("click", (e) => { const t = e.target.closest("[data-view]"); if (t) { document.getElementById("produit")?.scrollIntoView({ behavior: "smooth" }); parent.postMessage({ previewView: t.dataset.view }, "*"); } });</script></body></html>`;
 
-export function projectPreview({ project, title, view, urlOf, video, embeds }) {
+// Page projet d'un seul tenant, comme project-view.tsx : grande phrase, colonne de texte, processus rangé
+// par étape (textes de l'étape puis planches deux par deux), puis « produit final », cartouche et projet suivant.
+export function projectPreview({ project, title, urlOf, video, embeds, index = 0, count = 1, next }) {
   const t = project.text;
-  const produit = view === "produit";
-  // même ordre et mêmes numéros que le site : processus par étape, planches masquées absentes
   const nums = plateNumbers(project);
-  const shown = displayOrder(project).filter((i) => i.proc === !produit && !plateHidden(project, i));
+  const order = displayOrder(project).filter((i) => !plateHidden(project, i));
+  const proc = order.filter((i) => i.proc);
+  const prod = order.filter((i) => !i.proc);
+  const groups = [];
+  for (const i of proc) {
+    const last = groups.at(-1);
+    if (last?.step === (i.etape || 0)) last.plates.push(i);
+    else groups.push({ step: i.etape || 0, plates: [i] });
+  }
+  const words = project.slug.split("-").filter((w) => w.length > 2);
+  const code = (words.length > 1 ? words.map((w) => w[0]).join("") : (words[0] ?? project.slug).slice(0, 3)).toUpperCase().slice(0, 4);
+  const ref = ["AM", code, t.year?.slice(-2)].filter(Boolean).join("-");
+  const serial = `${String(index + 1).padStart(2, "0")}/${count}`;
   const row = (k, v) => (v ? `<div><dt>${k}</dt><dd>${v}</dd></div>` : "");
-  const media = produit
-    ? (video ? `<figure style="margin-top:48px;max-width:260px"><video src="${esc(video.src)}" poster="${esc(video.poster)}" muted controls style="border-radius:24px"></video></figure>` : "") +
-      (embeds ?? []).map((e) => `<figure style="margin-top:48px"><div class="yt ${e.vertical ? "v" : ""}" style="background-image:url(https://i.ytimg.com/vi/${esc(e.youtube)}/hqdefault.jpg)"></div><figcaption>${esc(e.credit)}</figcaption></figure>`).join("")
-    : "";
-  const body = `<div class="cols"><div class="side">
+  const fig = (i) => `<figure class="${plateSize(project, i)}"><img src="${esc(urlOf(i.sm ?? i.src))}" width="${i.width}" height="${i.height}" alt="">${i.caption ? `<figcaption><span class="pl">pl. ${nums.get(i.src)}</span>${esc(i.caption.toLowerCase())}${t.logiciels?.[i.src.split("/").pop()] ? ` · logiciel : ${esc(t.logiciels[i.src.split("/").pop()].toLowerCase())}` : ""}${t.lire?.[i.src.split("/").pop()] ? ` <u>lire (pdf)</u>` : ""}</figcaption>` : ""}</figure>`;
+  const media =
+    (video ? `<figure style="margin-top:48px;max-width:260px"><video src="${esc(video.src)}" poster="${esc(video.poster)}" muted controls style="border-radius:24px"></video></figure>` : "") +
+    (embeds ?? []).map((e) => `<figure style="margin-top:48px"><div class="yt ${e.vertical ? "v" : ""}" style="background-image:url(https://i.ytimg.com/vi/${esc(e.youtube)}/hqdefault.jpg)"></div><figcaption>${esc(e.credit)}</figcaption></figure>`).join("");
+  const body = `<div class="cols${t.accroche ? " acc" : ""}">
+  ${t.accroche ? `<p class="accroche">${esc(t.accroche)}</p>` : ""}
+  <div class="side">
     <h1>${esc(title)}</h1>
-    <div class="tabs"><a data-view="produit" class="${produit ? "on" : ""}">produit</a><a data-view="processus" class="${produit ? "" : "on"}">processus</a></div>
-    <dl>${row("année", esc(t.year))}${row("contexte", esc(t.context?.toLowerCase()))}${row("équipe", esc(t.team?.toLowerCase()))}${row("thèmes", esc((t.themes ?? []).join(", ")))}${row("planches", shown.length)}</dl>
+    <p class="ref">réf. ${esc(ref)} · n° ${serial}</p>${t.enCours ? ` <span class="ref">en cours</span>` : ""}
+    ${groups.length ? `<div class="tabs"><a data-view="produit" class="on">produit final ↓</a></div>` : ""}
+    <dl>${row("commencé en", esc(t.year))}${row("contexte", esc(t.context?.toLowerCase()))}${row("équipe", esc(t.team?.toLowerCase()))}${row("thèmes", esc((t.themes ?? []).join(", ")))}${row("planches", order.length)}</dl>
     ${t.intro ? `<p class="intro">${esc(t.intro)}</p>` : ""}${media}
-  </div><div class="plates">
-    ${shown.length ? shown.map((i) => `<figure class="${plateSize(project, i)}"><img src="${esc(urlOf(i.sm ?? i.src))}" width="${i.width}" height="${i.height}" alt=""><figcaption><span class="pl">pl. ${nums.get(i.src)}</span>${esc(i.caption)}${project.text.lire?.[i.src.split("/").pop()] ? ` <u>lire (pdf)</u>` : ""}</figcaption></figure>`).join("") : `<p class="empty">${produit ? "pas encore de planche produit pour ce projet." : "le processus de ce projet n'est pas encore en ligne."}</p>`}
+  </div>
+  <div class="main">
+    ${groups.map((g) => `<section>${g.step && t.notesEtapes?.[g.step]?.length ? `<div class="notes">${t.notesEtapes[g.step].map((x) => `<p>${esc(x)}</p>`).join("")}</div>` : ""}<div class="plates">${g.plates.map(fig).join("")}</div></section>`).join("")}
+    ${groups.length ? `<h2 id="produit">produit final</h2>` : ""}
+    <div class="plates prod">${prod.length ? prod.map(fig).join("") : `<p class="empty">pas encore de planche produit pour ce projet.</p>`}</div>
+    <dl class="cartouche"><div class="w2"><dt>titre</dt><dd>${esc(title)}</dd></div><div><dt>réf.</dt><dd>${esc(ref)}</dd></div><div><dt>commencé en</dt><dd>${esc(t.year)}</dd></div><div><dt>dessiné par</dt><dd>a. marsollier</dd></div><div><dt>format · unités</dt><dd>A4 ISO 216 · mm</dd></div><div><dt>projection</dt><dd>ISO 5456-2</dd></div><div><dt>norme · feuille</dt><dd>NF EN ISO 7200 · ${serial}</dd></div></dl>
+    ${next ? `<div class="next"><div><span class="muted">projet suivant</span><p>${esc(next.title)}</p></div>${next.cover ? `<img src="${esc(next.cover)}" alt="">` : ""}</div>` : ""}
   </div></div>`;
   return doc(body, null);
 }
