@@ -3,13 +3,14 @@
 import { OWNER, REPO, SITE, THEMES, RAW_BASE, MOCK, PATHS } from "./config.js";
 import * as gh from "./github.js";
 import { lock, unlock, MIN_CODE } from "./crypto.js";
-import { load, changedFiles, usedMedia, validate, repoPath, slugify, emptyText, displayOrder, plateNumbers, plateHidden, plateSize, fileName, LEGENDE_MAX } from "./model.js";
+import { load, changedFiles, textsIndex, usedMedia, validate, repoPath, slugify, emptyText, displayOrder, plateNumbers, plateHidden, plateSize, fileName, LEGENDE_MAX } from "./model.js";
 import { S, change, undo, redo, backTo, reset, refresh, subscribe, loadDraft, clearDraft, setDirtyCheck } from "./store.js";
 import { plate, thumb, poster, sizeOf, mb, filigrane, FILIGRANE } from "./media.js";
 import { $, $$, h, toast, modal, confirmBox, sortable, debounce, keepMedia } from "./dom.js";
 import { SCHEMAS, form, setPlateResolver } from "./forms.js";
 import { projectPreview, pagePreview } from "./preview.js";
 import { statsView } from "./stats.js";
+import { mergeRemote } from "./merge.js";
 
 // ---------- état de l'interface ----------
 const ui = {
@@ -1300,16 +1301,31 @@ async function publish() {
   dlg.showModal();
   try {
     const head = await gh.headSha();
-    const all = [...files.map((f) => (f.text === null ? { path: f.path, remove: true } : f)), ...media];
+    let data = files;
     if (head !== S.base.sha) {
+      // Le site a changé ailleurs depuis l'ouverture : on fusionne (seul ce qu'on a modifié ici remplace la
+      // version en ligne), au lieu de renvoyer nos fichiers entiers qui effaceraient ces changements.
+      line.textContent = "Le site a changé ailleurs : fusion avec la version en ligne…";
       const now = await gh.treeOf(head);
-      const clash = all.filter((f) => now.files[f.path] !== S.base.tree.files[f.path]).map((f) => f.path);
+      const moved = (p) => p in now.files && now.files[p] !== S.base.tree.files[p];
+      const want = [...new Set([...files.map((f) => f.path), PATHS.projects, PATHS.site])].filter(moved);
+      const remote = Object.fromEntries(await Promise.all(want.map(async (p) => [p, await gh.readText(p, head)])));
+      const m = mergeRemote({ files, before: S.base.serialized, remote, baseTree: S.base.tree.files, nowTree: now.files, paths: PATHS, textsIndex });
+      const clash = [...m.conflicts, ...media.filter((f) => moved(f.path)).map((f) => f.path)];
       if (clash.length) {
         dlg.close();
-        const force = await confirmBox("Modifié ailleurs entre-temps", `Ces fichiers ont changé sur GitHub depuis l'ouverture de l'éditeur : ${clash.join(", ")}. Publier remplacera ces versions par celles de l'éditeur.`, "Publier quand même", true);
+        const force = await confirmBox("Modifié aussi ailleurs", `Ceci a changé ici et aussi en ligne depuis l'ouverture de l'éditeur : ${clash.join(", ")}. Pour ces éléments seulement, la version de l'éditeur remplacera celle en ligne ; tout le reste modifié ailleurs est gardé. Pour garder la version en ligne : Annuler, puis recharger l'éditeur.`, "Publier quand même", true);
         if (!force) return dlg.remove();
         dlg.showModal();
       }
+      data = m.files;
+    }
+    const all = [...data.map((f) => (f.text === null ? { path: f.path, remove: true } : f)), ...media];
+    if (!all.length) {
+      dlg.close();
+      dlg.remove();
+      reset(await load(head));
+      return toast("Déjà à jour : ces changements sont déjà en ligne.");
     }
     const sha = await gh.commitFiles({
       parent: head,

@@ -129,7 +129,7 @@ export function serialize(docs, base) {
 }
 
 const ident = (s) => s.replace(/[^a-zA-Z0-9]/g, "_");
-function textsIndex(slugs) {
+export function textsIndex(slugs) {
   return [
     "// Généré par scripts/optimize-images.mjs : un fichier JSON par projet, même slug que les images.",
     'import type { ProjectText } from "@/lib/projects";',
